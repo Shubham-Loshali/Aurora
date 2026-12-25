@@ -14,8 +14,4 @@ Playback and lyric lookup use online services. Aurora can match the audio of an 
 
 To enable audio matching in a local build, run `work/Fullscreen/Install-AudioTool.ps1` and keep the installed `tools` folder beside the executable. For recordings without a published timing match, run `work/Fullscreen/Install-Transcription.ps1` to install the multilingual local transcription engine and model in the same release folder. The packaged player includes both tools. It labels generated words as **Automatic transcript** and caches successful transcripts on this device for seven days. First-time transcription runs during playback and can take several minutes. The audio fallback handles recordings up to 12 minutes long.
 
-## Project layout
 
-- **work/Fullscreen/** contains the desktop host, player UI, search, lyrics, scenes, build script, and verification code.
-- **work/PrismStudio/** contains shared startup and audio capture code, the manifest, icon assets and generator, and WebView2 SDK files.
-- **dist/** holds the ready-to-run local Windows release. Git ignores it, generated builds, and local test output.

@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Aurora</title>
+<link rel="stylesheet" href="extras.css">
+<link rel="stylesheet" href="scenes.css">
+<style>
+:root {
+  color-scheme:dark;
+  --text:#f2eff7;
+  --muted:#b0a9be;
+  --accent:#c6a3fa;
+  --line:#ffffff1a;
+  --control:#211c29;
+}
+* { box-sizing:border-box; }
+[hidden] { display:none !important; }
+html,body { height:100%; margin:0; }
+body { background:#030305; color:var(--text); font:14px "Segoe UI",sans-serif; overflow:hidden; }
+button,input,select { font:inherit; }
+button,select { cursor:pointer; }
+button {
+  border:1px solid var(--line); border-radius:8px; padding:7px 11px;
+  background:var(--control); color:var(--text);
+}
+button:hover { background:#342b41; }
+:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+#stage,#fallback,canvas { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+#stage { background:#030305; }
+#fallback { opacity:0; }
+#fallback::before {
+  content:""; position:absolute; inset:0; border-radius:6px; padding:var(--thin,4px);
+  background:var(--sweep); mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  mask-composite:exclude;
+}
+.scene {
+  position:absolute; inset:24px clamp(18px,3.7vw,64px); display:grid;
+  padding-top:45px; grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr); gap:clamp(16px,2.5vw,38px);
+}
+body.panel .scene { grid-template-columns:minmax(0,1fr) clamp(196px,20vw,230px); }
+.scene > header {
+  position:absolute; top:0; right:0; z-index:2; display:flex; align-items:center; gap:3px;
+  padding:3px; background:#100d16; border:1px solid #b6a5d330; border-radius:11px;
+}
+.scene > header button { height:30px; padding:0 10px; border-color:transparent; background:transparent; color:var(--muted); font-size:12px; }
+.scene > header button[aria-expanded=true],
+.scene > header button[aria-pressed=true] { background:#2a2038; color:#efdeff; }
+#back { background:#14111acc; border-color:#b6a5d33b; }
+.scene > header button:hover,#back:hover { background:#2a2236; }
+#settingsHome::before {
+  content:"✧"; margin-right:6px; color:var(--accent);
+}
+#expand { width:34px; display:grid; place-items:center; padding:0; }
+#expand::before {
+  content:""; width:13px; height:13px; border:1.5px solid currentColor;
+  mask:linear-gradient(#000 0 0) top left/6px 6px no-repeat,
+       linear-gradient(#000 0 0) top right/6px 6px no-repeat,
+       linear-gradient(#000 0 0) bottom left/6px 6px no-repeat,
+       linear-gradient(#000 0 0) bottom right/6px 6px no-repeat;
+}
+#expand[aria-pressed=true]::before {
+  width:11px; height:9px; mask:none; border-radius:2px;
+  box-shadow:2px -2px 0 -1px #100d16,3px -3px 0 -1px currentColor;
+}
+#deck { display:grid; justify-items:center; align-items:safe center; min-width:0; min-height:0; overflow-y:auto; scrollbar-width:thin; }
+.stack {
+  width:min(100%,440px); min-width:0; display:grid; gap:13px; align-content:center;
+}
+body.playing:not(.lyric-mode) .stack {
+  width:min(100%, 56vw, 860px, max(356px, calc((100dvh - 236px) * 16 / 9)));
+}
+#tile {
+  width:100%; min-height:200px; aspect-ratio:16/9; position:relative;
+  overflow:hidden; border-radius:12px; background:#000; box-shadow:0 0 0 1px var(--line),0 10px 40px #0006;
+}
+#picture { position:absolute; inset:0; }
+iframe { width:100%; height:100%; border:0; display:block; }
+.song { display:grid; gap:2px; min-width:0; }
+#title,#artist { margin:0; text-overflow:ellipsis; white-space:nowrap; overflow:hidden; }
+#title { font-size:18px; line-height:1.3; font-weight:650; }
+#artist { font-size:12px; color:var(--muted); }
+form { display:grid; gap:10px; }
+form > label { font-size:20px; font-weight:600; }
+.entry { display:flex; gap:8px; padding:5px; background:#14111a; border:1px solid #ffffff28; border-radius:10px; }
+.entry:focus-within { border-color:#a280d1; }
+#link { width:0; flex:1; border:0; outline:none; background:transparent; color:var(--text); padding:6px 8px; }
+form button { border:none; background:#d5b7ff; color:#1a0f2b; font-weight:650; }
+form button:hover { background:#e6d2ff; }
+#note:empty { display:none; }
+#note { font-size:12px; color:#ffc9c4; }
+#lyricSource { position:absolute; top:14px; left:16px; color:var(--muted); font-size:11px; }
+.timeline { display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:8px; }
+.timeline input { margin:0; }
+.timeline time,.sliderhead output { color:var(--muted); font-size:11px; font-variant-numeric:tabular-nums; }
+.timeline time { min-width:32px; }
+.timeline time:last-child { text-align:right; }
+.actions { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); gap:8px; align-items:center; }
+#back { justify-self:start; font-size:11px; white-space:nowrap; padding-inline:9px; }
+.volume-controls { justify-self:end; display:flex; align-items:center; gap:6px; width:min(100%,108px); }
+#volume { margin:0; }
+#mute {
+  position:relative; flex:0 0 27px; height:30px; padding:0;
+  color:var(--muted); background:transparent; border-color:transparent;
+}
+#mute:hover { color:var(--text); background:var(--control); }
+#mute::before {
+  content:""; position:absolute; left:4px; top:8px; width:13px; height:12px; background:currentColor;
+  clip-path:polygon(0 31%,32% 31%,76% 0,76% 100%,32% 69%,0 69%);
+}
+#mute::after {
+  content:""; position:absolute; left:12px; top:8px; width:8px; height:12px;
+  border-right:2px solid currentColor; border-radius:50%;
+}
+#mute[aria-pressed=true]::after {
+  left:13px; top:13px; width:9px; height:2px; border:0; border-radius:1px;
+  background:currentColor; transform:rotate(-45deg);
+}
+#mute:disabled { opacity:.45; cursor:default; }
+.heartbeat {
+  display:flex; width:max-content; justify-self:end; align-items:center; gap:8px;
+  color:var(--muted); font-size:11px;
+}
+.transport { display:flex; align-items:center; gap:7px; }
+.transport button { width:31px; height:31px; padding:0; border-radius:50%; font-size:11px; }
+.transport #toggle {
+  width:38px; height:38px; display:grid; place-items:center;
+  background:#d5b7ff; color:#201230; box-shadow:0 2px 15px #ab70f33b;
+}
+.transport #toggle:hover { background:#ede0ff; }
+#toggle::after {
+  content:""; width:0; height:0; margin-left:2px;
+  border:6px solid transparent; border-right:0; border-left:9px solid currentColor;
+}
+#toggle.playing::after {
+  width:4px; height:12px; margin:0; border:solid currentColor; border-width:0 2.5px;
+}
+aside {
+  align-self:center; max-height:100%; overflow:auto; min-width:0;
+  padding:16px; border:1px solid #ad8ed635; border-radius:13px;
+  background:linear-gradient(145deg,#17131f,#100d18); scrollbar-width:thin;
+}
+#settings { padding:13px; }
+#settings .lighting-group + .lighting-group { border-top:1px solid var(--line); margin-top:12px; }
+#settings output { flex:none; }
+.dlghead,.row,.sliderhead { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.dlghead { padding-bottom:10px; border-bottom:1px solid var(--line); }
+h2 { margin:0; font-size:16px; font-weight:650; }
+.dlghead button { width:25px; height:25px; padding:0; }
+.row,.sliderhead { font-size:12px; }
+.row { margin-top:11px; }
+.sliderhead { margin-top:12px; }
+.row select {
+  min-width:0; max-width:62%; color:var(--text); background:var(--control);
+  border:1px solid #ffffff1e; border-radius:6px; padding:4px 5px; font-size:12px;
+}
+input[type=checkbox] {
+  appearance:none; margin:0; width:29px; height:16px; border-radius:10px; cursor:pointer;
+  background:#4b4458; display:grid; align-items:center; padding:2px;
+}
+input[type=checkbox]::before {
+  content:""; width:12px; height:12px; border-radius:50%; background:#ded8e8;
+}
+input[type=checkbox]:checked { background:#a979e1; }
+input[type=checkbox]:checked::before { justify-self:end; background:#fff; }
+input[type=range] {
+  appearance:none; height:16px; min-width:0; width:100%; margin:2px 0 0;
+  cursor:pointer; background:transparent;
+}
+input[type=range]::-webkit-slider-runnable-track {
+  height:4px; border-radius:4px;
+  background:linear-gradient(to right,#ad7bf1 var(--fill,0%),#41384d var(--fill,0%));
+}
+input[type=range]::-webkit-slider-thumb {
+  appearance:none; width:11px; height:11px; margin-top:-3.5px; border-radius:50%; background:#dfc8ff;
+}
+input[type=range]:disabled { opacity:.45; cursor:default; }
+#colors { display:flex; justify-content:space-around; gap:8px; margin:13px 0; }
+.pick { display:grid; justify-items:center; gap:5px; color:var(--muted); font-size:10px; }
+.wheel {
+  width:clamp(45px,5.3vw,64px); aspect-ratio:1; position:relative; cursor:crosshair;
+  touch-action:none; border-radius:50%;
+  background:radial-gradient(circle,#fff,transparent 68%),conic-gradient(#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00);
+}
+.wheel i {
+  position:absolute; width:10px; height:10px; transform:translate(-50%,-50%);
+  border-radius:50%; border:1.5px solid #fff; box-shadow:0 0 3px #000; pointer-events:none;
+}
+.pick input { width:23px; height:15px; padding:0; border:0; background:none; cursor:pointer; }
+.foot { padding-top:10px; border-top:1px solid var(--line); }
+@media(max-height:520px) {
+  .scene { inset-block:12px; }
+  .stack { width:min(100%,356px); gap:6px; }
+  .scene { padding-top:42px; }
+  #expand { width:32px; }
+  #title { font-size:15px; }
+  .transport #toggle { width:34px; height:34px; }
+  aside { padding:11px 13px; }
+  .row,.sliderhead { margin-top:8px; }
+  #colors { margin:8px 0; }
+  .wheel { width:43px; }
+}
+@media(forced-colors:active) {
+  input[type=checkbox],input[type=range] { appearance:auto; }
+}
+</style>
+</head>
+<body>
+<div id="stage"><div id="fallback"></div><canvas></canvas></div>
+<div class="scene">
+  <header>
+    <button id="settingsHome" aria-controls="settings" aria-expanded="false">Lighting</button>
+    <button id="libraryButton" aria-controls="library" aria-expanded="false">Queue</button>
+    <button id="expand" aria-label="Enter fullscreen" aria-pressed="false" title="Enter fullscreen (F11)" hidden></button>
+  </header>
+  <main id="deck">
+    <div class="stack">
+      <div id="tile" hidden><div id="picture"></div></div>
+      <section id="lyricStage" class="lyric-stage" aria-label="Synced lyrics" hidden>
+        <span id="lyricSource" hidden>Video captions</span>
+        <img id="sceneArtwork" alt="" hidden>
+        <canvas id="constellation" aria-hidden="true" hidden></canvas>
+        <div id="director" aria-hidden="true" hidden></div>
+        <div id="constellationWords" aria-hidden="true" hidden></div>
+        <div id="stars" aria-hidden="true"></div>
+        <time id="sceneClock" aria-hidden="true" hidden></time>
+        <div class="lyric-lines" id="lyricLines" hidden>
+          <p id="lyricPrevious" class="lyric-adjacent"></p>
+          <p id="lyricCurrent"></p>
+          <p id="lyricNext" class="lyric-adjacent"></p>
+        </div>
+        <p id="lyricMessage" role="status">Finding lyrics…</p>
+        <pre id="lyricPlain" aria-label="Lyrics without timing" tabindex="0" hidden></pre>
+        <div class="lyric-tools">
+          <label class="scene-select">Scene
+            <select id="sceneStyle"><option value="classic">Classic</option><option value="kinetic">Kinetic</option><option value="director">Director</option><option value="constellation">Constellation</option><option value="artwork">Artwork</option><option value="chat">Chat</option><option value="ambient">Ambient</option></select>
+          </label>
+          <label class="scene-select">Colors
+            <select id="scenePalette"><option value="theme">Match scene</option><option value="lighting">Lighting panel</option><option value="violet">Ultraviolet</option><option value="aurora">Aurora</option><option value="ember">Ember</option></select>
+          </label>
+          <button id="sceneClockButton" type="button" aria-pressed="false" hidden>Clock</button>
+          <span class="lyric-sync" role="group" aria-label="Lyric timing" title="Fix lyrics that appear too early or too late"><button id="lyricSooner" type="button">◀ Sooner</button><output id="lyricOffsetValue">0.0s</output><button id="lyricLater" type="button">Later ▶</button></span>
+          <button id="ambientDisplayButton" type="button" aria-pressed="false">Lyrics display</button>
+        </div>
+      </section>
+      <div class="track-header" hidden>
+        <div class="song"><h1 id="title"></h1><p id="artist"></p></div>
+        <div class="view-switch" role="group" aria-label="Player view">
+          <button id="videoMode" aria-pressed="true">Video</button><button id="lyricsMode" aria-pressed="false">Lyrics</button>
+        </div>
+      </div>
+      <form>
+        <label for="link">Search songs or artists</label>
+        <div class="entry"><input id="link" type="text" autocomplete="off" spellcheck="false" placeholder="Song, artist, or YouTube link" maxlength="450" autofocus><button id="searchButton">Play</button></div>
+      </form>
+      <div id="note" role="status" aria-live="polite"></div>
+      <div class="timeline" hidden>
+        <time id="elapsed">0:00</time><input id="seek" type="range" min="0" max="1" step="1" value="0" disabled aria-label="Playback position"><time id="duration">—</time>
+      </div>
+      <div class="actions" hidden>
+        <button id="back">Search</button>
+        <div class="transport">
+          <button id="rewind" title="Back 10 seconds" aria-label="Back 10 seconds">−10</button>
+          <button id="toggle" aria-label="Play" title="Play"></button>
+          <button id="forward" title="Forward 10 seconds" aria-label="Forward 10 seconds">+10</button>
+        </div>
+        <div class="volume-controls">
+          <button id="mute" aria-label="Mute" aria-pressed="false" title="Mute" disabled></button>
+          <input id="volume" type="range" min="0" max="100" value="100" aria-label="Video volume" disabled>
+        </div>
+      </div>
+      <div class="heartbeat">
+        <label for="heartbeat">Idle heartbeat</label><input id="heartbeat" type="checkbox" role="switch" checked>
+        <input id="heartbeatVolume" type="range" min="0" max="100" value="100" aria-label="Heartbeat volume">
+      </div>
+    </div>
+  </main>
+  <aside id="settings" aria-labelledby="lightingTitle" hidden>
+    <div class="dlghead"><h2 id="lightingTitle">Lighting</h2><button id="done" title="Hide Lighting" aria-label="Hide Lighting">×</button></div>
+    <div class="lighting-group">
+    <label class="row">Desktop edge glow<input id="desktopGlow" type="checkbox" role="switch"></label>
+    <label class="row">Edge lighting<input id="enabled" type="checkbox" role="switch"></label>
+    <label class="row">Stars<input id="starsEnabled" type="checkbox" role="switch" checked></label>
+    <label class="row">Gradient<select id="palette"><option value="violet">Ultraviolet</option><option value="aurora">Aurora</option><option value="ember">Ember</option><option value="custom">Two colors</option><option value="single">One color</option></select></label>
+    <label class="row">Animation<select id="motion"><option value="music">Music sync</option><option value="flow">Flow</option><option value="still">Still</option></select></label>
+    </div>
+    <div class="lighting-group">
+    <label class="sliderhead" for="thickness">Thickness <output for="thickness"></output></label><input id="thickness" type="range" min="4" max="60">
+    <label class="sliderhead" for="spread">Glow <output for="spread"></output></label><input id="spread" type="range" min="10" max="100">
+    <label class="sliderhead" for="brightness">Brightness <output for="brightness"></output></label><input id="brightness" type="range" min="0" max="100">
+    </div>
+    <div class="lighting-group">
+    <div id="colors">
+      <div class="pick">Primary<div class="wheel" data-color="first"><i></i></div><input id="first" type="color" aria-label="Primary color"></div>
+      <div class="pick" id="secondPick">Secondary<div class="wheel" data-color="second"><i></i></div><input id="second" type="color" aria-label="Secondary color"></div>
+    </div>
+    </div>
+    <label class="row foot">Preview lighting<input id="preview" type="checkbox" role="switch"></label>
+  </aside>
+  <aside id="library" aria-labelledby="libraryTitle" hidden>
+    <div class="dlghead"><h2 id="libraryTitle">Queue</h2><button id="closeLibrary" title="Hide Queue" aria-label="Hide Queue">×</button></div>
+    <form id="queueForm" class="library-form"><label for="queueLink" class="sr-only">YouTube link to queue</label><input id="queueLink" placeholder="Paste a YouTube link"><button>Add</button></form>
+    <p id="queueMessage" role="status"></p>
+    <h3>Up Next</h3><ul id="queueItems" class="link-list"></ul>
+    <h3>Recent</h3><ul id="recentItems" class="link-list"></ul>
+  </aside>
+</div>
+<script src="glow.js"></script>
+<script src="player.js"></script>
+<script src="extras.js"></script>
+<script src="catalog.js"></script>
+<script src="alignment.js"></script>
+<script src="transcription.js"></script>
+<script src="lyrics.js"></script>
+<script src="director.js"></script>
+<script src="scenes.js"></script>
+<script src="display.js"></script>
+</body>
+</html>

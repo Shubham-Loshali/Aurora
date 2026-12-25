@@ -1,0 +1,6 @@
+Studio ready = True
+Clean link screen with collapsed Lighting = True
+Measured audio segments: [{"rate":1,"reference":0.36,"time":0,"until":113.32000000000001},{"rate":1,"reference":130.96,"time":113.32000000000001,"until":224.28}]
+The generic matcher derives real timing without a hardcoded video entry = True
+The generated map keeps both sides of the edit aligned = True
+The timing map is saved for repeat playback = True

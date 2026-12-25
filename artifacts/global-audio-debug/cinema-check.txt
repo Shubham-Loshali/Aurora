@@ -1,0 +1,15 @@
+Studio ready = True
+Clean link screen with collapsed Lighting = True
+Measured audio segments: [{"rate":1,"reference":0.36,"time":0,"until":113.32000000000001},{"rate":1,"reference":130.96,"time":113.32000000000001,"until":224.28}]
+The generic matcher derives real timing without a hardcoded video entry = True
+The generated map keeps both sides of the edit aligned = True
+The timing map is saved for repeat playback = True
+Automatically discovered Humnava Mere segments: {"caption":false,"details":[{"cues":46,"id":"n9qQiuwBywU","seconds":329}],"timed":true}
+A second edited upload discovers a reference recording automatically = False
+System.Exception: A second edited upload discovers a reference recording automatically
+   at Prism.PlaybackCheck.Check(String name, Boolean value)
+   at Prism.PlaybackCheck.<CheckGlobalAudioSync>d__34.MoveNext()
+--- End of stack trace from previous location where exception was thrown ---
+   at System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw()
+   at System.Runtime.CompilerServices.TaskAwaiter.HandleNonSuccessAndDebuggerNotification(Task task)
+   at Prism.PlaybackCheck.<>c__DisplayClassa.<<Run>b__9>d__c.MoveNext()

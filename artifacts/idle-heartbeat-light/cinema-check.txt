@@ -1,0 +1,8 @@
+Studio ready = True
+The idle audio loop reports its phase with Preview off = True
+Rendered idle edge range: 75 to 205
+The rendered edge visibly pulses with the idle heartbeat = True
+Zero heartbeat volume clears the light trigger = True
+Without heartbeat or Preview the edge goes dark = True
+Raising heartbeat volume restarts the pulse = True
+Switching heartbeat off clears the pulse = True

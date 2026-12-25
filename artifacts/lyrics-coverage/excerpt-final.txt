@@ -1,0 +1,6 @@
+Studio ready = True
+Clean link screen with collapsed Lighting = True
+Short video result: {"cues":46,"id":"NUo8CKI34o4","map":[{"rate":1,"reference":5.4,"time":0,"until":71.28},{"rate":1,"reference":207.88,"time":108.04,"until":131.28}],"seconds":141,"status":""}
+Pasting the short promo finds audio-matched lyrics = True
+The promo selects its timed line when seeking = True
+The promo selects its timed line when seeking = True

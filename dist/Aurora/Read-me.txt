@@ -1,0 +1,32 @@
+Aurora 5.6
+
+Enter a song or artist and press Play. Aurora finds a matching recording
+with available lyrics and starts it automatically. The search box also
+accepts a YouTube link. Aurora looks for matching lyrics
+using LRCLIB, lrc.red and available published video captions. Choose Video
+or Lyrics at any time. Timed lines follow playback when the timing matches
+the recording. Plain lyrics are shown when matching timing is unavailable.
+
+Choose a Scene and Colors below the lyrics.
+Classic crossfades lines with restrained lighting.
+Kinetic animates the active word or line with larger type.
+Constellation places words on a star map and lights the timed words.
+Artwork slowly pans the cover art and derives colors from it.
+Chat alternates the lyric lines in message cards.
+Ambient drifts through layered light and can show a clock.
+Move the pointer or press a key to show the controls again.
+
+Aurora remembers the scene and color choice per video. Set Colors to Lighting
+panel to use your manually chosen gradient and color wheels.
+
+Lyrics display opens a synced, silent companion window. Aurora places it on
+another connected monitor when available, or opens a movable preview. Video
+back in the main window continues normally. Click Close display to close it.
+
+Use the controls below the video to play, seek and adjust volume. Lighting,
+Queue and Fullscreen are grouped at the top right. Use F2 for Lighting and
+F11 for fullscreen or windowed playback. Queue holds Up Next and Recent links.
+Video mode uses a larger frame that scales with the window.
+
+Requires Windows 11 x64 and Microsoft Edge WebView2 Runtime.
+Extract the whole Aurora folder before opening the application.

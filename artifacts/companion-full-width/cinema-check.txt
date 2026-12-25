@@ -1,0 +1,9 @@
+Studio ready = True
+Lyrics Display opens the shared renderer = True
+Both windows arrange the same lyric words at the same constellation positions = True
+Display shows the selected colors without player controls = True
+The same active timed word is shown = True
+An open main Lighting panel leaves no gap in windowed Lyrics Display = True
+Lyrics Display fills the available width after maximizing or opening on a second screen = True
+Display stays in sync when the main player switches to Video = True
+Lyrics Display closes independently = True

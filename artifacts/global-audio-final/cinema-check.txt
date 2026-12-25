@@ -1,0 +1,8 @@
+Studio ready = True
+Clean link screen with collapsed Lighting = True
+Measured audio segments: [{"rate":1,"reference":0.36,"time":0,"until":113.32000000000001},{"rate":1,"reference":130.96,"time":113.32000000000001,"until":224.28}]
+The generic matcher derives real timing without a hardcoded video entry = True
+The generated map keeps both sides of the edit aligned = True
+The timing map is saved for repeat playback = True
+Automatically discovered Humnava Mere segments: [{"rate":1,"reference":12.400400000000007,"time":24.04,"until":323.28000000000003},{"rate":1,"reference":314.04,"time":390.04,"until":401.28000000000003}]
+A second edited upload discovers a reference recording automatically = True

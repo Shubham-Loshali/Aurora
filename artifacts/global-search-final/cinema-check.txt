@@ -1,0 +1,28 @@
+Studio ready = True
+Clean link screen with collapsed Lighting = True
+Search skips a version without lyrics and selects a later verified match = True
+Automatic selection: {"lines":46,"seconds":328,"status":"","track":"QOIwN_Jfj-I"}
+Typing just the song name starts a matching song-length recording with visible lyrics = True
+The 5:29 song's lyrics follow the playback seek = True
+Closing the player returns to the search box = True
+The 6:47 video plays with edit-specific synced lyrics = True
+The music video seek uses the measured timing shift = True
+Humnava Mere's late reprise uses its own timing = True
+Alternate provider status: "matched"
+The alternate catalog can return timed lyrics for the song recording = True
+Published video captions retain their start and end times = True
+Tum Hi Ho opens automatically with its lyrics = True
+Tum Hi Ho spreads the current line across the constellation = True
+Edited video lookup: {"lines":78,"plain":false,"seconds":241,"segments":7,"status":"","video":"VdyBtGaspss"}
+The 4:01 Chahun Main Ya Naa video gets synced lyrics automatically = True
+The lyrics view needs no file picker = True
+Seeking across the 4:01 edit follows the calibrated lyric lines = True
+Unmatched sections do not display untimed lyrics = True
+A regular video also loads timed lyrics via title and duration = True
+The lyric render matches the new video after switching = True
+The official Kalyani video gets synced lyrics automatically = True
+The Kalyani timestamp link starts around 1:12 = True
+Constellation remains visibly drawn at 1:12 with twinkles disabled = True
+Switching to Kinetic animates the current automatic lyric = True
+Kalyani lyrics follow all four matched sections = True
+The generic matcher recognizes artists credited beside record-label uploads = True

@@ -1,0 +1,8 @@
+Studio ready = True
+Clean link screen with collapsed Lighting = True
+Link lookup: {"count":27,"id":"hoNb6HuNmU0","message":"","time":0.11177787983703613}
+The pasted Khairiyat video opens animated lyrics for that exact upload = True
+The opening, edited section, and late verse select their measured lyric cues = True
+The closing sequence does not repeat the final lyric or show an untimed block = True
+Song-name lookup: {"count":27,"id":"1U9548B35WI","note":"","title":"Khairiyat"}
+Searching by song name chooses a recording with synced lyrics = True

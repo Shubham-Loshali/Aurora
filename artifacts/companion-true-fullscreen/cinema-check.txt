@@ -1,0 +1,12 @@
+Studio ready = True
+Lyrics Display opens the shared renderer = True
+Both windows arrange the same lyric words at the same constellation positions = True
+Display shows the selected colors without player controls = True
+The same active timed word is shown = True
+An open main Lighting panel leaves no gap in windowed Lyrics Display = True
+Lyrics Display has native window bounds = True
+The Lyrics Display maximize command enters borderless fullscreen across the taskbar area = True
+Lyrics Display fills the available width in fullscreen = True
+Escape restores the previous Lyrics Display window = True
+Display stays in sync when the main player switches to Video = True
+Lyrics Display closes independently = True

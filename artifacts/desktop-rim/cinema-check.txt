@@ -1,0 +1,3 @@
+The desktop interior stays transparent = True
+An audio transient visibly expands the illuminated rim = True
+Highlights travel around the monitor = True

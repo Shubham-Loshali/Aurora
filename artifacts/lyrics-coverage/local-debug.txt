@@ -1,0 +1,11 @@
+Studio ready = True
+Clean link screen with collapsed Lighting = True
+Transcription request POST, has job ID = True
+Transcription input stream present = True
+Submitted PCM bytes = 4511758
+Transcription runner exit = 0
+Transcription requests: ["HEAD /catalog/transcription 200","GET /catalog/alignment-audio 200","POST /catalog/transcription 200"]
+Local transcript: {"duration":141.001,"lines":10,"status":""}
+With published sources unavailable, the real audio generates visible timed lyrics = True
+Generated timing is cached locally = True
+Generated lyrics follow the song position = True

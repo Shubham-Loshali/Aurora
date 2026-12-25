@@ -1,0 +1,10 @@
+Studio ready = True
+Director opens with stacked phrase type = True
+Timed words use the path in the player and Lyrics Display = True
+Line-only path keeps the whole phrase visible without a timed marker = True
+Changing back restores Classic = True
+External audio drives desktop edges = True
+Desktop light window passes mouse input and cannot take focus = True
+Aurora takes priority over the still-playing external audio = True
+Pausing hands lighting back to external audio = True
+Desktop toggle hides all overlay windows = True

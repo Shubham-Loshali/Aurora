@@ -1,0 +1,11 @@
+Studio ready = True
+Director opens with stacked phrase type = True
+Timed words use the path in the player and Lyrics Display = True
+Line-only path keeps the whole phrase visible without a timed marker = False
+System.Exception: Line-only path keeps the whole phrase visible without a timed marker
+   at Prism.PlaybackCheck.Check(String name, Boolean value)
+   at Prism.PlaybackCheck.<CheckDesktopDirector>d__2d.MoveNext()
+--- End of stack trace from previous location where exception was thrown ---
+   at System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw()
+   at System.Runtime.CompilerServices.TaskAwaiter.HandleNonSuccessAndDebuggerNotification(Task task)
+   at Prism.PlaybackCheck.<>c__DisplayClassa.<<Run>b__9>d__c.MoveNext()

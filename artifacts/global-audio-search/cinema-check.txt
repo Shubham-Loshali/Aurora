@@ -1,0 +1,12 @@
+Studio ready = True
+Clean link screen with collapsed Lighting = True
+Search skips a version without lyrics and selects a later verified match = True
+Automatic selection: {"lines":46,"seconds":327.481,"status":"","track":"QOIwN_Jfj-I"}
+Typing just the song name starts the 5:29 recording with visible lyrics = False
+System.Exception: Typing just the song name starts the 5:29 recording with visible lyrics
+   at Prism.PlaybackCheck.Check(String name, Boolean value)
+   at Prism.PlaybackCheck.<CheckMusicSearch>d__40.MoveNext()
+--- End of stack trace from previous location where exception was thrown ---
+   at System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw()
+   at System.Runtime.CompilerServices.TaskAwaiter.HandleNonSuccessAndDebuggerNotification(Task task)
+   at Prism.PlaybackCheck.<>c__DisplayClassa.<<Run>b__9>d__c.MoveNext()

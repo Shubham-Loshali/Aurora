@@ -1,0 +1,4 @@
+Studio ready = True
+A searched song reaches active Aurora playback = True
+Real Aurora music drives desktop light while minimized = True
+Pausing a real video releases Aurora priority = True

@@ -2,6 +2,16 @@
 
 Aurora is a Windows desktop music player with synchronized lyrics, visual scenes, and audio-reactive edge lighting.
 
+## Effects Studio
+
+Choose **Effects** next to Lighting and Queue in the top-right corner. The effects panel previews the selected effect behind the search box. Click **Effects** again or press **Esc** to close it. Play sound in another Windows app. Aurora reads output levels, bass and beats through Windows loopback, excluding Aurora itself. The green status dot indicates a connection. The meter shows incoming audio. No microphone is needed.
+
+Browse 26 effects in the right panel. Filter by Ambient or Audio reactive and click a preview to switch. Aurora saves intensity, bass response, speed, colour and supported particle settings per effect. The pause button freezes the preview. Edge lighting controls the window border and Desktop glow controls the monitor edges independently. Black hole and Rain layer animated details over artwork.
+
+Spectrum, Oscilloscope and Edge equalizer are stylized animations driven by audio levels, bass and beats. They do not measure individual frequencies or display raw samples.
+
+**F11** or the expand button toggles immersive mode. **Esc** restores the window. In immersive mode, controls fade after inactivity and reappear on pointer movement. **F2** toggles the tuning panel.
+
 ## Run Aurora
 
 Open **dist/Aurora/Aurora.exe** with the WebView2 files beside it, or build Aurora from source using the instructions below. Requires Windows 11 x64 and the Microsoft Edge WebView2 Runtime.

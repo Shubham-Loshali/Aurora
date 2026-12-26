@@ -26,8 +26,9 @@ heartbeatToggle.onchange = () => {
 const prefs=lighting.options;
 const desktopSwitch=byId('desktopGlow');
 desktopSwitch.checked=load('desktopGlow')!=='off';
-let lastDesktopPrefs='';
+let lastDesktopPrefs='', studioGlow=null;
 function syncDesktopGlow() {
+  if(studioGlow!==null)return;
   if(companionView) return;
   const setting=[Number(desktopSwitch.checked && prefs.enabled),prefs.thickness,prefs.spread,prefs.brightness,prefs.motion,...lighting.colors()].join('|');
   if(setting!==lastDesktopPrefs) {
@@ -106,6 +107,7 @@ function updateExpandButton() {
   expand.title = action + ' (F11)';
 }
 function showSidebar(show){
+  if(show && !byId('effects').hidden)byId('fxMusic').click();
   const restoreFocus = !show && sidebar.contains(document.activeElement);
   if (show && !library.hidden) showLibrary(false);
   sidebar.hidden=!show;
@@ -233,7 +235,7 @@ seek.onchange = () => {
 seek.onblur = () => { scrubbing = false; };
 lighting.start();byId('preview').checked=true;lighting.preview=true;
 document.addEventListener('keydown',e=>{
-  if(e.key==='F2' && !active){e.preventDefault();if(!e.repeat)showSidebar(sidebar.hidden);}
+  if(e.key==='F2' && !active && byId('effects').hidden){e.preventDefault();if(!e.repeat)showSidebar(sidebar.hidden);}
 });
 function parseLink(text) {
   let url;
@@ -298,6 +300,7 @@ function play() {
   else searchSongs(input.value);
 }
 async function startVideo(video, remember = true, openLyrics = false) {
+  if(!byId('effects').hidden)byId('fxMusic').click();
   const continuing = active;
   const token = ++session;
   cancelSongSearch();

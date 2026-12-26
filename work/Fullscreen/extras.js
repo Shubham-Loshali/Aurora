@@ -48,6 +48,7 @@ function syncPanelLayout() {
   document.body.classList.toggle('panel', !sidebar.hidden || !library.hidden);
 }
 function showLibrary(show) {
+  if(show && !byId('effects').hidden)byId('fxMusic').click();
   if (show && !sidebar.hidden) showSidebar(false);
   library.hidden = !show;
   byId('libraryButton').setAttribute('aria-expanded', String(show));

@@ -1,0 +1,92 @@
+body.playing #openEffects, body.effects-open #stage {display:none}
+body.effects-open .scene {grid-template-columns:minmax(0,1fr) clamp(245px,24vw,318px)}
+body.effects-open #deck {position:relative;z-index:1;text-shadow:0 1px 5px black}
+body.effects-open .stack {background:radial-gradient(ellipse,#05040ae6,transparent 72%)}
+#effects {
+  --accent:#c49afa;--line:#ffffff19;min-height:0;min-width:0;
+  display:grid;grid-template-rows:auto auto minmax(0,1fr) auto auto auto;
+  gap:6px;padding:12px;border:1px solid #ad8ed635;border-radius:13px;
+  font:13px "Segoe UI",sans-serif;user-select:none;
+}
+#effects:before {content:"";grid-area:1/1/-1/-1;background:linear-gradient(145deg,#17131f,#100d18);margin:-12px;border-radius:12px;z-index:1;pointer-events:none}
+#effects:not(.immersive) {position:relative}
+#effects:not(.immersive):before {position:absolute;inset:0}
+#fxLibrary {display:contents}
+#fxLibrary>* {position:relative;z-index:1;min-width:0}
+#effects.rim:after {content:"";position:fixed;inset:0;pointer-events:none;border:2px solid transparent;
+  border-image:linear-gradient(125deg,var(--rim),#654bff,#70edff) 1;box-shadow:inset 0 0 var(--bloom,10px) color-mix(in srgb,var(--rim) 42%,transparent)}
+#effects button {color:inherit;border:0;background:none;font:inherit;padding:6px;border-radius:5px}
+#effects button:focus-visible {outline:2px solid var(--accent);outline-offset:-2px}
+#effects button:hover {background:#ffffff10}
+#fxWorld {position:fixed;inset:0;background:#020205;overflow:hidden}
+#effects:not(.immersive) #fxWorld {opacity:.48;pointer-events:none}
+[data-fx=hole] #fxWorld,#fxDock [data-kind=hole] div {background:#070302 url(eclipse.png) center/cover}
+[data-fx=rain] #fxWorld,#fxDock [data-kind=rain] div {background:#071530 url(rain.png) center/cover}
+[data-fx=spiral] #fxWorld,#fxDock [data-kind=spiral] div {background:radial-gradient(ellipse,#5e3263,#121533 39%,#02020b 79%)}
+[data-fx=bolt] #fxWorld,#fxDock [data-kind=bolt] div {background:radial-gradient(ellipse,#112951,#020615 75%)}
+[data-fx=liquid] #fxWorld,#fxDock [data-kind=liquid] div {background:linear-gradient(145deg,#08081f,#152030 50%,#080819)}
+[data-fx=waves] #fxWorld,#fxDock [data-kind=waves] div {background:radial-gradient(ellipse,#24314c,#05060d 70%)}
+#fxBar,#signal,.fxTop,.fxRow,#fxColors,#fxTabs {display:flex;align-items:center}
+#fxBar {position:relative;z-index:1;grid-row:6;gap:6px;padding-top:6px;border-top:1px solid var(--line)}
+#effects:not(.immersive) #signal span {display:none}
+#effects:not(.immersive) #signal {gap:4px;padding-left:6px}
+#effects:not(.immersive) #signal b {width:32px}
+#signal {gap:9px;border-left:1px solid #ffffff38;padding-left:15px;font-size:12px;color:#ddd}
+#signal i {height:7px;width:7px;border-radius:50%;background:#e7a248}
+#signal.available i {background:#83e9af}
+#signal b {width:64px;height:12px;background:linear-gradient(90deg,#8ff2ac var(--volume,0%),#ffffff38 0);mask:repeating-linear-gradient(to right,black 0 3px,transparent 3px 5px)}
+#fxBar button:before,#fxTune:after {font:16px "Segoe Fluent Icons","Segoe MDL2 Assets";vertical-align:-2px}
+#fxFull {margin-left:auto}
+#fxFull:before {content:"\e740"}
+#fxFull[aria-pressed=true]:before {content:"\e73f"}
+#fxPause:before {content:"\e769"}
+#fxPause[aria-pressed=true]:before {content:"\e768"}
+#effects #fxMusic {font-size:17px;padding:1px 7px;background:#ffffff08;border:1px solid var(--line)}
+.fxTop,.fxRow {justify-content:space-between}
+.fxTop h2 {font-size:17px;letter-spacing:-.5px;margin:0}
+#fxTabs {gap:10px;justify-content:space-between;border-bottom:1px solid var(--line)}
+#fxTabs button {border-radius:0;padding:7px 2px 10px;color:#bcbec7;font-size:12px;border-bottom:2px solid transparent}
+#fxTabs [aria-pressed=true] {border-color:var(--accent);color:white}
+#fxDock {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:max-content;align-content:start;gap:9px 6px;overflow:auto;scrollbar-width:thin;scrollbar-color:#52525c transparent;padding:4px 3px}
+#fxDock button {font-size:clamp(11px,1vw,13px);text-align:left;padding:3px;font-weight:500;line-height:16px;min-height:max-content}
+#fxDock div {position:relative;aspect-ratio:1.95;overflow:hidden;border-radius:6px;margin-bottom:5px;background:#030306;border:1px solid #fff2}
+#fxDock button:hover div {border-color:#fff8}
+#fxDock [aria-pressed=true] div {outline:2px solid var(--accent)}
+#fxDock [data-kind=waves] canvas {filter:grayscale(1)}
+#effects #fxTune {border-top:1px solid var(--line);border-radius:0;text-align:left;padding:9px 2px 3px;font-weight:600}
+#fxTune:after {content:"\e70d";float:right;font-size:12px}
+#fxTune[aria-expanded=true]:after {content:"\e70e"}
+#fxPanel {overflow:auto;max-height:36vh;scrollbar-width:thin}
+#fxSliders label {display:grid;grid-template-columns:85px minmax(0,1fr) 34px;gap:8px;align-items:center;height:clamp(27px,4vh,40px);font-size:13px}
+#fxSliders output {text-align:right;font-variant-numeric:tabular-nums}
+#fxSliders input {margin:0;min-width:0;accent-color:var(--accent)}
+#fxSliders input::-webkit-slider-runnable-track {height:3px;background:linear-gradient(90deg,var(--accent) var(--fill),#fff4 var(--fill))}
+#fxSliders input::-webkit-slider-thumb {background:var(--accent);width:12px;height:12px;margin-top:-4.5px}
+.fxRow {height:clamp(35px,5vh,46px);font-size:13px}
+#fxColors {gap:8px}
+#effects #fxColors button {padding:0;width:14px;height:14px;border-radius:50%;background:var(--tint)}
+#fxColors button[aria-pressed=true] {outline:1px solid white;outline-offset:3px}
+:is(#fxGlow,#fxRim) {width:36px;height:20px;padding:3px}
+:is(#fxGlow,#fxRim):checked {background:var(--accent)}
+:is(#fxGlow,#fxRim):before {width:14px;height:14px;background:white}
+:is(#fxGlow,#fxRim):checked:before {background:#181715}
+body:has(#effects.immersive) .scene>:is(header,#deck) {display:none}
+#effects.immersive {position:fixed;inset:0;display:block;padding:0;border:0}
+#effects.immersive #fxLibrary,#effects.immersive:before,#effects.immersive.rim:after {display:none}
+#effects.immersive #fxBar {position:absolute;inset:auto 0 0;gap:12px;padding:38px 18px 16px;background:linear-gradient(transparent,#000c);border:0}
+#effects.quiet {cursor:none}
+#effects.quiet #fxBar {opacity:0;pointer-events:none}
+@media(max-width:930px){
+  #signal b {display:none}
+  #fxBar {padding-inline:8px;gap:6px;font-size:12px}
+  #signal {padding-left:7px;font-size:11px}
+}
+@media(max-width:760px){#signal {display:none}}
+@media(max-height:610px){
+  #effects:not(.immersive) {padding-block:6px;gap:2px}
+  #effects:not(.immersive):before {margin-block:-6px}
+  #fxBar {padding-top:0}
+  #fxPanel {max-height:21vh}
+  .fxTop h2 {font-size:18px}
+  #fxDock div {aspect-ratio:2.4}
+}

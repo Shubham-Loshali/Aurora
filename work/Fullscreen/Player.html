@@ -206,11 +206,13 @@ input[type=range]:disabled { opacity:.45; cursor:default; }
   input[type=checkbox],input[type=range] { appearance:auto; }
 }
 </style>
+<link rel="stylesheet" href="effects.css">
 </head>
 <body>
 <div id="stage"><div id="fallback"></div><canvas></canvas></div>
 <div class="scene">
   <header>
+    <button id="openEffects" aria-expanded="false" aria-controls="effects">Effects</button>
     <button id="settingsHome" aria-controls="settings" aria-expanded="false">Lighting</button>
     <button id="libraryButton" aria-controls="library" aria-expanded="false">Queue</button>
     <button id="expand" aria-label="Enter fullscreen" aria-pressed="false" title="Enter fullscreen (F11)" hidden></button>
@@ -306,6 +308,29 @@ input[type=range]:disabled { opacity:.45; cursor:default; }
     <h3>Up Next</h3><ul id="queueItems" class="link-list"></ul>
     <h3>Recent</h3><ul id="recentItems" class="link-list"></ul>
   </aside>
+<section id="effects" aria-label="Effects studio" hidden>
+  <div id="fxWorld"><canvas id="fxCanvas" aria-hidden="true"></canvas></div>
+  <div id="fxBar">
+    <button id="fxPause" aria-label="Pause effect" title="Pause effect"></button>
+    <strong id="fxName"></strong>
+    <div id="signal" title="System audio"><i></i><span>System audio</span><b></b></div>
+    <button id="fxFull" title="Immersive (F11)" aria-label="Immersive" aria-pressed="false"></button>
+  </div>
+  <div id="fxLibrary">
+    <div class="fxTop"><h2>Effects</h2><button id="fxMusic" title="Close effects" aria-label="Close effects">&#215;</button></div>
+    <div id="fxTabs" role="group" aria-label="Filter effects">
+      <button aria-pressed="true">All</button><button aria-pressed="false">Ambient</button><button aria-pressed="false">Audio reactive</button>
+    </div>
+    <div id="fxDock" role="group" aria-label="Choose effect"></div>
+    <button id="fxTune" aria-expanded="true" aria-controls="fxPanel" title="Toggle controls (F2)">Controls</button>
+    <section id="fxPanel" aria-label="Effect controls">
+      <div id="fxSliders"></div>
+      <div class="fxRow">Colour<div id="fxColors"></div></div>
+      <label class="fxRow">Edge lighting<input id="fxRim" type="checkbox" role="switch"></label>
+      <label class="fxRow">Desktop glow<input id="fxGlow" type="checkbox" role="switch"></label>
+    </section>
+  </div>
+</section>
 </div>
 <script src="glow.js"></script>
 <script src="player.js"></script>
@@ -317,5 +342,8 @@ input[type=range]:disabled { opacity:.45; cursor:default; }
 <script src="director.js"></script>
 <script src="scenes.js"></script>
 <script src="display.js"></script>
+<script src="visuals.js"></script>
+<script src="fields.js"></script>
+<script src="effects.js"></script>
 </body>
 </html>

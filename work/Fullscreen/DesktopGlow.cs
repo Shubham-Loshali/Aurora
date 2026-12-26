@@ -77,6 +77,15 @@ namespace Prism
             playerOwns=value; audible=0; energy=body=0; 
         } }
         internal int VisibleWindows { get { int count=0; foreach(var w in windows.Values) if(w.IsVisible) count++; return count; } }
+        private bool studioActive;
+        internal bool StudioActive {
+            set {
+                studioActive=value;
+                outsideAudio.TargetProcess=(enabled || studioActive) ? applicationProcessId : 0;
+            }
+        }
+        internal AudioActivity SystemActivity { get { return outsideAudio.Activity; } }
+        internal bool SystemConnected { get { return outsideAudio.Connected; } }
         internal double Energy { get { return energy; } }
         internal DesktopGlow(AudioLoopback own,Func<string> covered)
         {
@@ -104,7 +113,7 @@ namespace Prism
                 outsideAudio.TargetProcess=applicationProcessId;
                 if(!timer.IsEnabled) { updated=Stopwatch.GetTimestamp(); timer.Start(); }
             } else {
-                timer.Stop(); Animate(false); outsideAudio.TargetProcess=0; HideAll(); opacity=energy=body=0; audible=0;
+                timer.Stop(); Animate(false); if (!studioActive) outsideAudio.TargetProcess=0; HideAll(); opacity=energy=body=0; audible=0;
             }
         }
 

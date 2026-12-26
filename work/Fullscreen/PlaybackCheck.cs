@@ -52,6 +52,67 @@ namespace Prism
             w.ContentRendered+=async delegate {
                 try {
                     Check("Studio ready",await Wait("document.readyState==='complete' && !!lighting.colors() && !form.hidden",18000));
+                    if (Array.IndexOf(args,"--studio")>=0) {
+                        Check("Original home opens first",await Wait("byId('effects').hidden && byId('openEffects').offsetWidth>0 && input.offsetWidth>0 && byId('stage').childElementCount===2",4000));
+                        await Task.Delay(650);
+                        using(var shot=File.Create(Path.Combine(folder,"home.png")))
+                            await w.Web.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,shot);
+                        await Eval("byId('openEffects').click()");
+                        Check("Effects panel keeps home visible",await Wait("!byId('effects').hidden && byId('fxDock').children.length===26 && byId('fxCanvas').width>500 && input.offsetWidth>0 && input.getBoundingClientRect().right<byId('effects').getBoundingClientRect().left && byId('settingsHome').offsetWidth>0",4500));
+                        await Task.Delay(650);
+                        using(var shot=File.Create(Path.Combine(folder,"studio.png")))
+                            await w.Web.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,shot);
+                        Check("System audio connected",await Wait("byId('signal').classList.contains('available')",5000));
+                        await Eval("byId('fxDock').children[1].click();byId('fxGlow').click();byId('fx-speed').value=14;byId('fx-speed').dispatchEvent(new Event('input'));");
+                        await Task.Delay(400);
+                        Check("Audio independent of desktop rim",w.DesktopLight.SystemConnected && await Eval("!byId('fxGlow').checked && byId('signal').classList.contains('available')")=="true");
+                        foreach(string effect in new[]{"particle","spiral","liquid","bolt","rain","waves","aurora","spectrum","ring","scope","embers","warp","meteor","tunnel","ripple","plasma","matrix","sphere","flies","dna","edge","smoke","orbit","grid","snow","hole"}) {
+                            await Eval("byId('fxDock').querySelector('[data-kind='+ '"+effect+"' +']').click()");
+                            await Task.Delay(200);
+                            Check("Canvas "+effect,await Eval("byId('effects').dataset.fx==='"+effect+"' && byId('fxCanvas').getContext('2d').getImageData(0,0,byId('fxCanvas').width,byId('fxCanvas').height).data.some((v,i)=>i%4===3&&v>0)")=="true");
+                            if (effect=="liquid" || effect=="bolt")
+                                using(var shot=File.Create(Path.Combine(folder,effect+".png")))
+                                    await w.Web.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,shot);
+                        }
+                        Check("Filter ambient",await Eval("byId('fxTabs').children[1].click();byId('fxDock').firstChild.hidden && !byId('fxDock').children[1].hidden")=="true");
+                        Check("Filter reactive",await Eval("byId('fxTabs').children[2].click();!byId('fxDock').firstChild.hidden && byId('fxDock').children[1].hidden")=="true");
+                        await Eval("byId('fxTabs').firstElementChild.click();byId('fxPause').click()");
+                        Check("Pause",await Eval("byId('fxPause').getAttribute('aria-pressed')==='true'")=="true");
+                        await Eval("byId('fxPause').click()");
+                        Check("All effect labels fit",await Eval("Array.from(byId('fxDock').children).every(b=>b.clientHeight>=b.firstChild.offsetHeight+16 && b.scrollHeight<=b.clientHeight+1)")=="true");
+                        Check("Edge lighting switch",await Eval("byId('fxRim').click();!byId('effects').classList.contains('rim')")=="true");
+                        await Eval("byId('fxRim').click()");
+                        Check("Change colour",await Eval("byId('fxColors').children[2].click();byId('fxWorld').style.filter.includes('175deg')")=="true");
+                        await Eval("byId('fxColors').firstChild.click();");
+                        Check("Retain speed by effect",await Eval("byId('fx-speed').valueAsNumber===14 && storedJson('effectsStudio',{}).presets.hole.speed===14")=="true");
+                        await Eval("byId('fxFull').click()");
+                        Check("Immersive hides controls",await Wait("byId('effects').classList.contains('quiet')",4000) && w.Full);
+                        await Eval("byId('effects').dispatchEvent(new PointerEvent('pointermove'));byId('fxFull').click();");
+                        await Task.Delay(400);
+                        Check("Restore effects controls",!w.Full && await Eval("!byId('effects').classList.contains('quiet')")=="true");
+                        await Eval("byId('fxGlow').click();");
+                        double originalWidth=w.Width,originalHeight=w.Height;
+                        w.Width=660;w.Height=445;
+                        await Task.Delay(500);
+                        Check("Compact controls fit",await Eval("byId('fxPanel').getBoundingClientRect().bottom<=innerHeight && byId('fxDock').clientHeight>75 && byId('fxDock').firstChild.clientHeight>50 && byId('fxDock').scrollWidth<=byId('fxDock').clientWidth+1")=="true");
+                        using(var shot=File.Create(Path.Combine(folder,"compact-effects.png")))
+                            await w.Web.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,shot);
+                        w.Width=originalWidth;w.Height=originalHeight;
+                        await Task.Delay(300);
+                        await Eval("byId('fxMusic').click();byId('openEffects').click()");
+                        Check("Reopen effects",await Wait("!byId('effects').hidden && byId('signal').classList.contains('available')",3000));
+                    }
+                    if (Array.IndexOf(args,"--studio")>=0) {
+                        await Eval("byId('settingsHome').click()");
+                        Check("Switch directly to Lighting",await Wait("byId('effects').hidden && !sidebar.hidden && input.offsetWidth>0 && byId('stage').childElementCount===2",3000));
+                        await Task.Delay(500);
+                        using(var shot=File.Create(Path.Combine(folder,"lighting.png")))
+                            await w.Web.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,shot);
+                        await Eval("byId('done').click();byId('libraryButton').click()");
+                        Check("Original Queue opens",await Wait("!library.hidden && byId('queueLink').offsetWidth>0",3000));
+                        result=0;
+                        return;
+                    }
                     if (Array.IndexOf(args,"--desktop-music")>=0)
                     {
                         await Eval("if(heartbeatToggle.checked) heartbeatToggle.click(); input.value='Tum Hi Ho'; form.requestSubmit();");

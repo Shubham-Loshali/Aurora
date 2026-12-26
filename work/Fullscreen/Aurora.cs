@@ -160,6 +160,8 @@ namespace Prism
                 string message=e.TryGetWebMessageAsString();
                 if (message=="fullscreen" || message=="windowed") SetPlaybackView(message=="fullscreen");
                 if (message=="home") EndPlayback();
+                if (message=="studioOn" || message=="studioOff") SetStudio(message=="studioOn");
+                if (studio && (message=="studioFull" || message=="studioWindow")) SetFull(message=="studioFull");
                 if (message.StartsWith("desktopGlow:",StringComparison.Ordinal))
                     DesktopLight.Configure(message.Substring("desktopGlow:".Length));
                 if (message=="desktopPlayerOn" || message=="desktopPlayerOff")
@@ -304,6 +306,12 @@ namespace Prism
             string resource = null, type="text/plain";
             switch (path) {
                 case "/": case "/display": resource="Player.html"; type="text/html; charset=utf-8"; break;
+                case "/eclipse.png": resource="eclipse.png"; type="image/png"; break;
+                case "/effects.css": resource="effects.css"; type="text/css"; break;
+                case "/fields.js": resource="fields.js"; type="application/javascript"; break;
+                case "/effects.js": resource="effects.js"; type="application/javascript"; break;
+                case "/rain.png": resource="rain.png"; type="image/png"; break;
+                case "/visuals.js": resource="visuals.js"; type="application/javascript"; break;
                 case "/glow.js": resource="glow.js"; type="application/javascript"; break;
                 case "/player.js": resource="player.js"; type="application/javascript"; break;
                 case "/extras.js": resource="extras.js"; type="application/javascript"; break;
@@ -412,8 +420,29 @@ namespace Prism
                 timer.Interval=PlaybackInterval;
                 timer.Start();
                 if (!value) return;
-                RememberWindow();
-            } else if (!Full) RememberWindow();
+            }
+            SetFull(value);
+        }
+        private bool studio;
+        private void SetStudio(bool enabled)
+        {
+            if (playing || studio==enabled) return;
+            if (Full) SetFull(false);
+            studio=enabled;
+            DesktopLight.StudioActive=enabled;
+            if (enabled) {
+                heartbeat.SetPlaying(false);
+                timer.Interval=TimeSpan.FromMilliseconds(25);
+                timer.Start();
+            } else {
+                timer.Stop();
+                UpdateHeartbeat(Stopwatch.GetTimestamp(), true);
+            }
+        }
+        private void SetFull(bool value)
+        {
+            if (value==Full) return;
+            if (value) RememberWindow();
             Full=value;
             if (value) {
                 var bounds=Forms.Screen.FromHandle(handle).Bounds;
@@ -452,6 +481,7 @@ namespace Prism
             // Leave a little space after the last audible packet so rests and
             // brief buffering gaps do not restart the heartbeat mid-song.
             bool quiet = !playing || (now-lastPlayerAudio)/(double)Stopwatch.Frequency >= 1.2;
+            if (studio) return;
             heartbeat.SetPlaying(heartbeatEnabled && quiet);
             if (!playing)
             {
@@ -524,6 +554,16 @@ namespace Prism
             var browser=Web.CoreWebView2;
             if (browser == null) return;
             long now = Stopwatch.GetTimestamp();
+            if (studio) {
+                if (WindowState==WindowState.Minimized) return;
+                var activity=DesktopLight.SystemActivity;
+                bool connected=DesktopLight.SystemConnected;
+                bool valid=connected && now-activity.Time<Stopwatch.Frequency*.18;
+                browser.PostWebMessageAsJson(String.Format(CultureInfo.InvariantCulture,
+                    "{{\"studioAudio\":[{0:0.0000},{1:0.0000},{2:0.0000},{3}]}}",
+                    valid?activity.Level:0,valid?activity.Bass:0,valid?activity.Beat:0,connected?1:0));
+                return;
+            }
             if (!playing) { SyncHeartbeatLight(now); return; }
             int keys=GetForegroundWindow()==handle?((Down(27)?1:0)|(Down(113)?2:0)|(Down(122)?4:0)):0;
             int pressed=keys & ~previousKeys;

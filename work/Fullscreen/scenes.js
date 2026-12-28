@@ -4,7 +4,14 @@ const sceneStyle = byId('sceneStyle'), scenePalette = byId('scenePalette');
 const artwork = byId('sceneArtwork'), clock = byId('sceneClock');
 const constellation = byId('constellation');
 const constellationWords = byId('constellationWords');
+const lyricEcho = byId('lyricEcho');
+const lyricWaveform = byId('lyricWaveform');
+const waveformPaint = lyricWaveform.getContext('2d');
 const themeColors = {
+  marquee:['#922647','#e24872','#fa745e','#ffd0bf'],
+  orbit:['#283078','#6d62da','#e16ce0','#f5cdff'],
+  echo:['#293b92','#5479e2','#82aef8','#d9e9ff'],
+  waveform:['#095849','#28c8a1','#69eed1','#c9fff3'],
   kinetic:['#a77240','#d09a58','#e0ab70','#f3d6a2'],
   constellation:['#5961d1','#73a6f6','#9487ee','#c1ccff'],
   artwork:['#a45873','#ce726b','#d6ab7f','#f7d09a'],
@@ -17,14 +24,16 @@ const trackScenes = storedScenes && typeof storedScenes === 'object' && !Array.i
 let sceneClock = load('sceneClock') === 'on';
 let artworkColors = null, artworkId = null;
 let displayOpen = false, lastDisplayFrame = '', lastDisplayRevision = -1;
+let displayEffect = null;
 let ambientTimer, clockTimer, constellationBeat = -Infinity, artworkAnim = null;
+let lyricEntrance = null;
 let mappedLine = null;
 let mapGeometry = null, mapActive = -1, mapActiveAt = -Infinity, mapDrawnAt = 0;
 let synthLine = null, synthTimes = null, synthIndex = -1, popKey = '';
 
 function resetTrackScene() {
   const pref = trackScenes[currentVideo?.id];
-  sceneStyle.value = pref && ['classic','kinetic','director','constellation','artwork','chat','ambient'].includes(pref.style) ? pref.style : 'classic';
+  sceneStyle.value = Array.from(sceneStyle.options).some(option => option.value === pref?.style) ? pref.style : 'marquee';
   scenePalette.value = pref && ['theme','lighting','violet','aurora','ember'].includes(pref.palette) ? pref.palette : 'theme';
   artworkColors = null;
   artworkId = null;
@@ -54,6 +63,8 @@ function updateSceneColors() {
     : lighting.palettes[scenePalette.value] || null;
   const colors = lighting.colors();
   syncDesktopGlow();
+  stage.style.setProperty('--glass-light', colors[3]);
+  stage.style.setProperty('--glass-shade', colors[1]);
   lyricStage.style.setProperty('--scene-accent', colors[3]);
   lyricStage.style.setProperty('--scene-secondary', colors[1]);
   updateStars();
@@ -62,6 +73,12 @@ function updateSceneColors() {
 }
 
 function syncScene() {
+  if (lyricStage.dataset.style !== sceneStyle.value || lyricStage.hidden) {
+    artworkAnim?.cancel();
+    artworkAnim = null;
+    lyricEntrance?.cancel();
+    lyricEntrance = null;
+  }
   lyricStage.dataset.style = sceneStyle.value;
   const shown = active && lyricsMode;
   const ambient = shown && sceneStyle.value === 'ambient';
@@ -76,6 +93,7 @@ function syncScene() {
   syncConstellation();
   syncWordPop();
   updateDirector();
+  syncLyricEcho();
 }
 
 function selectScene() {
@@ -103,16 +121,16 @@ function showAmbientControls() {
   clearTimeout(ambientTimer);
   if (lyricStage.hidden || sceneStyle.value !== 'ambient') return;
   ambientTimer = setTimeout(() => {
-    if (sidebar.hidden && library.hidden) document.body.classList.add('ambient-quiet');
+    if (sidebar.hidden && library.hidden && equalizerPanel.hidden) document.body.classList.add('ambient-quiet');
   }, 2850);
 }
 document.addEventListener('pointermove', showAmbientControls, {passive:true});
 document.addEventListener('keydown', showAmbientControls);
 
 // The cover is always loaded while lyrics are shown so every scene can take its colors from it;
-// the picture itself is only displayed by the Artwork scene.
+// only scenes that feature the cover make the image visible.
 function showArtworkImage() {
-  artwork.hidden = lyricStage.hidden || !['artwork','director'].includes(sceneStyle.value) || !artwork.complete || !artwork.naturalWidth;
+  artwork.hidden = lyricStage.hidden || !['artwork','director','marquee','orbit'].includes(sceneStyle.value) || !artwork.complete || !artwork.naturalWidth;
   if (artwork.hidden) { artworkAnim?.cancel(); artworkAnim = null; }
   else if (!artworkAnim) artworkCamera();
 }
@@ -207,7 +225,7 @@ function sceneActiveWord(line) {
   return synthIndex;
 }
 function sceneWordsWanted() {
-  return !lyricStage.hidden && ['constellation','kinetic','artwork'].includes(sceneStyle.value);
+  return !lyricStage.hidden && ['constellation','kinetic','artwork','orbit'].includes(sceneStyle.value);
 }
 function tickSyntheticWords() {
   if (!sceneWordsWanted() || !active || !player?.getCurrentTime) return;
@@ -223,6 +241,7 @@ function tickSyntheticWords() {
   synthIndex = index;
   syncConstellationWords();
   syncWordPop();
+  if (sceneStyle.value === 'orbit') updateDirector();
   queueConstellation();
 }
 setInterval(tickSyntheticWords, 70);
@@ -232,7 +251,7 @@ setInterval(tickSyntheticWords, 70);
 // (so every scene can react, not only Constellation) and publishes --beat / --energy on the
 // stage so the CSS of each scene can pulse with the music. Idle with no music: nothing runs.
 const engine = {beat:0, energy:0, avg:0, prev:0, lastHit:-Infinity, lastLevel:-1, lastLevelAt:0,
-  kick:-Infinity, loop:0, last:0, drawn:0, sky:0, nextShooter:0, cssBeat:-1, cssEnergy:-1, wasPlaying:null};
+  kick:-Infinity, loop:0, last:0, drawn:0, sky:0, bass:0, nextShooter:0, cssBeat:-1, cssEnergy:-1, wasPlaying:null};
 const motionLevels = {calm:.55, normal:1, wild:1.55};
 let sceneMotion = Object.hasOwn(motionLevels, load('sceneMotion')) ? load('sceneMotion') : 'normal';
 const motionScale = () => motionLevels[sceneMotion];
@@ -299,6 +318,12 @@ function sceneTick(now) {
   }
   engine.beat = engine.beat > .004 ? engine.beat * Math.exp(-dt * 4.6) : 0;
   if (playing && !calm) engine.sky += dt * (1 + engine.energy * 1.4);
+  const bassTarget = playing && !calm ? lighting.bass : 0;
+  engine.bass += (bassTarget - engine.bass) * -Math.expm1(-dt / (bassTarget > engine.bass ? .038 : .19));
+  if (sceneStyle.value === 'waveform') {
+    const impact = calm ? 0 : Math.min(1, engine.bass * motionScale());
+    drawWaveform(impact, calm ? 0 : engine.energy, engine.sky);
+  }
 
   const beat = calm ? 0 : +(engine.beat * motionScale()).toFixed(3);
   const energy = calm ? 0 : +engine.energy.toFixed(2);
@@ -320,10 +345,48 @@ function sceneTick(now) {
     drawField(now, Math.min(.1, (now - engine.drawn) / 1000));
     engine.drawn = now;
   }
-  if ((playing && !calm) || engine.beat > 0 || engine.energy > .01 || shooters.length ||
+  if ((playing && !calm) || engine.beat > 0 || engine.energy > .01 || engine.bass > .01 || shooters.length ||
       now - engine.kick < 1800 || now - mapActiveAt < 800) ensureSceneLoop();
 }
 setInterval(() => { if (!lyricStage.hidden) ensureSceneLoop(); }, 250);
+
+function drawWaveform(bass, energy, phase) {
+  const width = lyricWaveform.clientWidth, height = lyricWaveform.clientHeight;
+  if (!waveformPaint || !width || !height) return;
+  const density = Math.min(devicePixelRatio, 1.5);
+  const pixelsWide = Math.round(width * density), pixelsHigh = Math.round(height * density);
+  if (lyricWaveform.width !== pixelsWide || lyricWaveform.height !== pixelsHigh) {
+    lyricWaveform.width = pixelsWide;
+    lyricWaveform.height = pixelsHigh;
+  }
+  const paint = waveformPaint;
+  paint.setTransform(density,0,0,density,0,0);
+  paint.clearRect(0,0,width,height);
+  const colors = lighting.colors();
+  const middle = height * .5;
+  const amplitude = height * (.06 + .39 * bass + .05 * energy);
+  const fill = paint.createLinearGradient(0,0,0,height);
+  fill.addColorStop(0, rgba(colors[1], .56));
+  fill.addColorStop(.5, rgba(colors[3], .08));
+  fill.addColorStop(1, rgba(colors[1], .56));
+  for (const direction of [-1,1]) {
+    paint.beginPath();
+    paint.moveTo(0,middle);
+    // The envelope tapers both ends. Closely spaced samples preserve the rounded peaks.
+    for (let i=1; i<=100; i++) {
+      const x = i / 100;
+      const envelope = Math.sin(Math.PI * x) ** 1.25;
+      const wave = .57 + .31 * Math.sin(x * 20 - phase * 2.5 + direction * .38) +
+        .12 * Math.sin(x * 36 + phase * 1.3);
+      paint.lineTo(x * width, middle + direction * amplitude * envelope * wave);
+    }
+    paint.strokeStyle = rgba(colors[3], .38 + bass * .5);
+    paint.lineWidth = 1.4 + bass;
+    paint.stroke();
+    paint.fillStyle = fill;
+    paint.fill();
+  }
+}
 
 // ---- Sky field (canvas) ------------------------------------------------------------------
 // Constellation: a living galaxy (Milky Way band, three parallax star layers, shooting stars).
@@ -1002,7 +1065,7 @@ function syncWordPop() {
 function artworkCamera() {
   artworkAnim?.cancel();
   artworkAnim = null;
-  if (artwork.hidden || sceneStyle.value !== 'artwork' || reduceStars.matches) return;
+  if (artwork.hidden || !['artwork','marquee'].includes(sceneStyle.value) || reduceStars.matches) return;
   const line = currentSceneLine();
   const random = rng(hashText((line?.text || '') + '|' + shownLine));
   const next = lyricTrack[shownLine + 1]?.time;
@@ -1018,14 +1081,47 @@ function artworkCamera() {
   lyricStage.style.setProperty('--wash', Math.round(100 + random()*160) + 'deg');
 }
 
+function syncLyricEcho() {
+  const text = !lyricStage.hidden && sceneStyle.value === 'echo' ? currentSceneLine()?.text || '' : '';
+  lyricEcho.hidden = !text;
+  if (lyricEcho.dataset.line !== text) lyricEcho.dataset.line = text;
+}
+
+const sceneEntrances = {
+  marquee: [
+    [{clipPath:'inset(0 100% 0 0)', translate:'0 .15em'}, {clipPath:'inset(0)', translate:'0 0'}],
+    [{opacity:0, transform:'scale(.92)'}, {opacity:1, transform:'scale(1)'}]
+  ],
+  echo: [[{opacity:0, translate:'0 .38em'}, {opacity:1, translate:'0 0'}]],
+  waveform: [[{opacity:0, clipPath:'inset(48% 0)'}, {opacity:1, clipPath:'inset(0)'}]]
+};
+
 function animateSceneVerse(lineChanged, wordChanged, wordIndex) {
   if (lyricStage.hidden) return;
   updateDirector();
   syncConstellationWords();
   syncWordPop();
   queueConstellation();
+  if (lineChanged) syncLyricEcho();
   if (reduceStars.matches) return;
   const current = byId('lyricCurrent'), style = sceneStyle.value;
+  const entrances = sceneEntrances[style];
+  if (entrances) {
+    if (lineChanged && currentSceneLine()?.text) {
+      lyricEntrance?.cancel();
+      lyricEntrance = current.animate(entrances[shownLine % entrances.length], {
+        duration:400, easing:'cubic-bezier(.2,.75,.22,1)'
+      });
+      if (style === 'marquee') artworkCamera();
+      if (style === 'echo') lyricEcho.animate([
+        {opacity:.2, scale:'.97'}, {opacity:1, scale:'1'}
+      ], {duration:550, easing:'ease-out'});
+    }
+    if (!lineChanged && wordChanged && wordIndex >= 0) {
+      current.children[wordIndex]?.animate([{translate:'0 .08em'}, {translate:'0 -.09em'}, {translate:'0 0'}],
+        {duration:280, easing:'ease-out'});
+    }
+  }
   if (lineChanged && style === 'artwork') {
     artworkCamera();
     artwork.animate([{filter:'saturate(1.75) brightness(1.05)'},{filter:'saturate(1.35) brightness(.75)'}], {duration:520, easing:'ease-out'});
@@ -1096,7 +1192,8 @@ function publishSceneDisplay() {
     Id:currentVideo?.id || '', Revision:sceneRevision, Palette:scenePalette.value, Motion:sceneMotion,
     Time:performance.now() < seekPreviewUntil ? sceneSeekPosition : (player?.getCurrentTime?.() || 0),
     Offset:lyricOffset, Alignment:lyricAlignment, Caption:!byId('lyricSource').hidden, Transcribed:byId('lyricSource').textContent==='Automatic transcript',
-    Playing:lighting.playing, Level:Math.round(lighting.level*1000)/1000, Beat:lastStarBeat, Prefs:prefs,
+    Playing:lighting.playing, Level:Math.round(lighting.level*1000)/1000, Bass:Math.round(lighting.bass*1000)/1000,
+    Beat:lastStarBeat, Prefs:prefs, Effect:displayEffect,
     MapWords:groups.map(group=>group.map(token=>token.text).join(' ').slice(0,100)),
     MapActive:shownWord>=0 ? groups.findIndex(group=>group.some(token=>token.word===shownWord)) : -1,
     Glow:prefs.enabled ? prefs.brightness / 100 : 0

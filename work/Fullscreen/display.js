@@ -10,7 +10,7 @@ if (companionView) {
 
   function applyDisplayFrame() {
     if (!frame) return;
-    const newVideo = currentVideo?.id !== frame.Id;
+    const newVideo = (currentVideo?.id || '') !== frame.Id;
     const settingsChanged = newVideo || !active || sceneStyle.value !== frame.Style ||
       scenePalette.value !== frame.Palette || sceneClock !== frame.Clock;
     if (newVideo) {
@@ -29,6 +29,8 @@ if (companionView) {
     if (lighting.playing !== frame.Playing) setTransport(frame.Playing);
     lighting.playing = frame.Playing;
     lighting.level = frame.Level;
+    lighting.bass = frame.Bass;
+    applyDisplayEffect(frame.Effect);
     lyricOffset = frame.Offset;
     lyricAlignment = frame.Alignment;
     unalignedText = lyricAlignment ? track?.Plain || '' : '';

@@ -8,14 +8,25 @@ const companionView = location.pathname === '/display';
 if (companionView) document.body.classList.add('companion-view');
 const byId=id=>document.getElementById(id);
 const sidebar=byId('settings'), form=document.querySelector('form');
+const equalizerPanel=byId('equalizer');
 const seek = byId('seek'), elapsed = byId('elapsed'), duration = byId('duration');
 const expand = byId('expand'), volume = byId('volume'), mute = byId('mute');
 let timelineTimer, scrubbing = false;
-let fullscreen=false;
+let fullscreen=false, localPlayback=false;
 function save(key,value){if(companionView)return;try{localStorage.setItem(key,value);}catch{}}
 function load(key){try{return localStorage.getItem(key);}catch{return null;}}
 const heartbeatToggle = byId('heartbeat');
+const idleBeatStyle = byId('idleBeatStyle');
 heartbeatToggle.checked = load('idleHeartbeat') !== 'off';
+idleBeatStyle.value = load('idleBeatStyle') || 'heartbeat';
+if (!idleBeatStyle.value) idleBeatStyle.value = 'heartbeat';
+function sendIdleBeatStyle() {
+  host.postMessage('idleBeatPattern:' + idleBeatStyle.value);
+}
+idleBeatStyle.onchange = () => {
+  save('idleBeatStyle', idleBeatStyle.value);
+  sendIdleBeatStyle();
+};
 function sendHeartbeatPreference() {
   host.postMessage(heartbeatToggle.checked ? 'heartbeatOn' : 'heartbeatOff');
 }
@@ -26,17 +37,19 @@ heartbeatToggle.onchange = () => {
 const prefs=lighting.options;
 const desktopSwitch=byId('desktopGlow');
 desktopSwitch.checked=load('desktopGlow')!=='off';
-let lastDesktopPrefs='', studioGlow=null;
+let lastDesktopPrefs='', desktopEffectTint=null, desktopEffectMotion=null;
 function syncDesktopGlow() {
-  if(studioGlow!==null)return;
   if(companionView) return;
-  const setting=[Number(desktopSwitch.checked && prefs.enabled),prefs.thickness,prefs.spread,prefs.brightness,prefs.motion,...lighting.colors()].join('|');
+  const colors=desktopEffectTint ? Array(4).fill(desktopEffectTint) : lighting.colors();
+  const setting=[Number(desktopSwitch.checked),prefs.thickness,prefs.spread,prefs.brightness,
+    desktopEffectMotion || prefs.motion,...colors,Number(lighting.preview)].join('|');
   if(setting!==lastDesktopPrefs) {
     lastDesktopPrefs=setting;
     host.postMessage('desktopGlow:'+setting);
   }
 }
 desktopSwitch.onchange=()=>{
+  byId('fxGlow').checked=desktopSwitch.checked;
   save('desktopGlow',desktopSwitch.checked?'on':'off');
   syncDesktopGlow();
 };
@@ -57,6 +70,10 @@ for(const [id,initial] of Object.entries(lighting.defaults)){
       const other=id==='first'?'second':'first';
       byId(other).value=prefs[other]=other==='first'?pair[0]:pair[3];
       byId('palette').value=prefs.palette='custom';
+    }
+    if (active && lyricsMode && ['palette','first','second'].includes(id)) {
+      scenePalette.value = 'lighting';
+      rememberScene();
     }
     save('lighting',JSON.stringify(prefs)); syncLabels(); updateSceneColors();
   };
@@ -96,8 +113,7 @@ for(const wheel of document.querySelectorAll('.wheel')){
   wheel.onpointermove=e=>{if(wheel.hasPointerCapture(e.pointerId))choose(e);};
 }
 function toggleView(){
-  if(!active)return;
-  fullscreen=!fullscreen;host.postMessage(fullscreen?'fullscreen':'windowed');
+  fullscreen=!fullscreen;host.postMessage(fullscreen?'viewFull':'viewWindow');
   updateExpandButton();
 }
 function updateExpandButton() {
@@ -107,46 +123,77 @@ function updateExpandButton() {
   expand.title = action + ' (F11)';
 }
 function showSidebar(show){
-  if(show && !byId('effects').hidden)byId('fxMusic').click();
+  if (show && !byId('effects').hidden) byId('fxMusic').click();
   const restoreFocus = !show && sidebar.contains(document.activeElement);
   if (show && !library.hidden) showLibrary(false);
+  if (show && !equalizerPanel.hidden) showEqualizer(false);
   sidebar.hidden=!show;
   byId('settingsHome').setAttribute('aria-expanded',String(show));
   syncPanelLayout();
   if (restoreFocus) byId('settingsHome').focus();
-  save('lightingPanel', show ? 'open' : 'closed');
 }
+function showEqualizer(show) {
+  if (show && !byId('effects').hidden) byId('fxMusic').click();
+  if (show && !sidebar.hidden) showSidebar(false);
+  if (show && !library.hidden) showLibrary(false);
+  equalizerPanel.hidden = !show;
+  byId('equalizerButton').setAttribute('aria-expanded', String(show));
+  syncPanelLayout();
+}
+byId('equalizerButton').onclick = () => showEqualizer(equalizerPanel.hidden);
+byId('closeEqualizer').onclick = () => {
+  showEqualizer(false);
+  byId('equalizerButton').focus();
+};
 byId('settingsHome').onclick=()=>showSidebar(sidebar.hidden);
 byId('done').onclick=()=>{
   showSidebar(false);
   byId('settingsHome').focus();
 };
-byId('preview').onchange=()=>{lighting.preview=byId('preview').checked;};
+byId('preview').onchange=()=>{lighting.preview=byId('preview').checked;syncDesktopGlow();};
 expand.onclick=toggleView;
 byId('back').onclick=()=>home();
-function togglePlayback() {
+let playbackRequested = false;
+function requestPlayback(play) {
   if (!volumeReady) return;
-  if (player.getPlayerState() === 1) player.pauseVideo();
-  else player.playVideo();
+  playbackRequested = play;
+  updatePlaybackButton(play);
+  if (play) player.playVideo();
+  else player.pauseVideo();
+}
+function togglePlayback() {
+  requestPlayback(!playbackRequested);
 }
 byId('toggle').onclick=togglePlayback;
-function seekBy(step) {
+function seekBy(step, button) {
   if (!volumeReady) return;
   const target = Math.max(0, Math.min(player.getDuration() || Infinity, player.getCurrentTime() + step));
   player.seekTo(target, true);
   previewLyricSeek(target);
+  if (!reduceStars.matches) {
+    const arrow = button.querySelector('.seek-arrow');
+    for (const animation of arrow.getAnimations()) animation.cancel();
+    arrow.animate([{rotate:'0deg'}, {rotate:(Math.sign(step) * 360) + 'deg'}],
+      {duration:360, easing:'cubic-bezier(.22,.68,.28,1)'});
+  }
 }
-byId('rewind').onclick=()=>seekBy(-10);
-byId('forward').onclick=()=>seekBy(10);
+byId('rewind').onclick=event=>seekBy(-10,event.currentTarget);
+byId('forward').onclick=event=>seekBy(10,event.currentTarget);
 function showPlayback(on){
-  form.hidden=on;byId('tile').hidden=!on;expand.hidden=!on;
+  byId('effects').dispatchEvent(new Event('trackchange'));
+  form.hidden=on;byId('tile').hidden=!on;
   document.body.classList.toggle('playing', on);
   for(const selector of ['.track-header','.timeline','.actions']) document.querySelector(selector).hidden=!on;
+  updateEqualizerStatus();
   if(on){byId('title').textContent='Opening video…';byId('artist').textContent='';setTransport(false);}
 }
 function setTransport(playing){
   if(!companionView) host.postMessage(playing?'desktopPlayerOn':'desktopPlayerOff');
   document.body.classList.toggle('transport-playing', playing);
+  playbackRequested = playing;
+  updatePlaybackButton(playing);
+}
+function updatePlaybackButton(playing) {
   const button=byId('toggle');button.classList.toggle('playing', playing);
   button.title=playing?'Pause':'Play';button.setAttribute('aria-label',button.title);
 }
@@ -236,6 +283,11 @@ seek.onblur = () => { scrubbing = false; };
 lighting.start();byId('preview').checked=true;lighting.preview=true;
 document.addEventListener('keydown',e=>{
   if(e.key==='F2' && !active && byId('effects').hidden){e.preventDefault();if(!e.repeat)showSidebar(sidebar.hidden);}
+  if(!active && !companionView && byId('effects').hidden &&
+      (e.key==='F11' || (e.key==='Escape' && fullscreen))) {
+    e.preventDefault();
+    if(!e.repeat)toggleView();
+  }
 });
 function parseLink(text) {
   let url;
@@ -260,9 +312,16 @@ function clearPlayer() {
   volumeReady = false;
   showVolume();
   scrubbing = false;
+  seek.disabled = true;
+  seek.value = 0;
+  elapsed.textContent = '0:00';
+  duration.textContent = '—';
+  fillRange(seek);
   if (player) { player.destroy(); player = null; }
+  if (localPlayback) lyricsMode = explicitPlayerView === 'lyrics';
+  localPlayback = false;
   picture.replaceChildren();
-  lighting.playing=false;lighting.level=0;
+  lighting.playing=false;lighting.level=0;lighting.bass=0;
   resetAutoLyrics();
 }
 function home(message = '') {
@@ -271,13 +330,14 @@ function home(message = '') {
   clearPlayer();
   rememberCurrent();
   currentVideo=null;
+  refreshRelated();
   resetTrackScene();
-  fullscreen=false;
   showPlayback(false);
   syncLyricView();
   note.textContent = message;
   host.postMessage('home');
-  input.focus(); input.select();
+  if (byId('effects').classList.contains('immersive')) byId('fxFull').focus();
+  else { input.focus(); input.select(); }
 }
 function loadAPI() {
   if (window.YT?.Player) return Promise.resolve();
@@ -285,8 +345,19 @@ function loadAPI() {
   apiPromise = new Promise((resolve,reject) => {
     const script = document.createElement('script');
     const timer = setTimeout(fail,18000);
-    function fail() { clearTimeout(timer); script.remove(); apiPromise = null; reject(new Error('network')); }
-    window.onYouTubeIframeAPIReady = () => { clearTimeout(timer); resolve(); };
+    function fail() {
+      clearTimeout(timer);
+      script.onerror = null;
+      script.remove();
+      apiPromise = null;
+      reject(new Error('network'));
+    }
+    window.onYouTubeIframeAPIReady = () => {
+      if (!window.YT?.Player) return fail();
+      clearTimeout(timer);
+      script.onerror = null;
+      resolve();
+    };
     script.onerror = fail;
     script.src = 'https://www.youtube.com/iframe_api';
     document.head.append(script);
@@ -299,14 +370,15 @@ function play() {
   if (video) startVideo(video, true, true);
   else searchSongs(input.value);
 }
-async function startVideo(video, remember = true, openLyrics = false) {
-  if(!byId('effects').hidden)byId('fxMusic').click();
+async function startVideo(video, remember = true, openLyrics = false, keepRelated = false) {
   const continuing = active;
   const token = ++session;
   cancelSongSearch();
   clearPlayer();
   if (remember) rememberCurrent();
   currentVideo = video;
+  resetRelated(keepRelated);
+  refreshRelated();
   resetTrackScene();
   active=true;note.textContent='';showPlayback(true);updateTimeline();lighting.preview=false;byId('preview').checked=false;
   if (openLyrics) lyricsMode = true;
@@ -314,12 +386,18 @@ async function startVideo(video, remember = true, openLyrics = false) {
   showLyricTrack(lyricFiles[video.id]);
   syncLyricView();
   if (!continuing) {
-    fullscreen=false;
-    updateExpandButton();
-    host.postMessage('windowed');
+    host.postMessage(fullscreen || byId('effects').classList.contains('immersive') ? 'fullscreen':'windowed');
   }
   try {
-    await loadAPI();
+    try {
+      await loadAPI();
+    } catch (error) {
+      if (session !== token) return;
+      if (error.message !== 'network') throw error;
+      await new Promise(resolve=>setTimeout(resolve, 500));
+      if (session !== token) return;
+      await loadAPI();
+    }
     if (token !== session) return;
     const slot = document.createElement('div');
     picture.replaceChildren(slot);
@@ -337,19 +415,21 @@ async function startVideo(video, remember = true, openLyrics = false) {
           readPlayerVolume();
           showVolume();
           timelineTimer = setInterval(updateTimeline, 250);
-          e.target.playVideo();
+          requestPlayback(true);
         },
         onStateChange(e) {
           if (session !== token) return;
           lighting.playing = e.data === 1;
-          setTransport(lighting.playing);
+          // YouTube can remain in BUFFERING after a pause during a seek.
+          // Keep the requested transport state until it reports playing or paused.
+          if (e.data !== 3) setTransport(lighting.playing);
           const data=e.target.getVideoData?.() || {};
           byId('title').textContent=video.lookupTitle || data.title || 'YouTube video';
           byId('title').title=byId('title').textContent;
           byId('artist').textContent=video.lookupArtist || data.author || '';
           publishSceneDisplay();
           if (lighting.playing) recordRecent(data);
-          if (e.data === 0 && !playFromQueue()) home();
+          if (e.data === 0) finishTrack();
         },
         onError(e) {
           if (session !== token) return;
@@ -372,16 +452,17 @@ host.addEventListener('message',e => {
   else if(e.data==='lighting' && active)showSidebar(sidebar.hidden);
   else if(e.data==='toggleView' && active)toggleView();
   else if(e.data==='mediaToggle' && active) togglePlayback();
-  else if(e.data==='mediaPlay' && volumeReady) player.playVideo();
-  else if(e.data==='mediaPause' && volumeReady) player.pauseVideo();
-  else if(e.data==='mediaNext' && active) playFromQueue();
+  else if(e.data==='mediaPlay') requestPlayback(true);
+  else if(e.data==='mediaPause') requestPlayback(false);
+  else if(e.data==='mediaNext' && active) nextTrack();
   else if(e.data==='mediaPrevious' && active) previousTrack();
   else if(e.data==='mediaStop' && active) home();
   else if (e.data && typeof e.data === 'object' && Object.hasOwn(e.data,'idleHeartbeatPhase')) {
-    lighting.setHeartbeat(e.data.idleHeartbeatPhase, e.data.period);
+    lighting.setHeartbeat(e.data.idleHeartbeatPhase, e.data.period, e.data.hits);
   }
-  else if (typeof e.data === 'number') {
-    lighting.level = Math.max(0,Math.min(1,e.data));
+  else if (e.data && Number.isFinite(e.data.audioLevel)) {
+    lighting.level = e.data.audioLevel;
+    lighting.bass = e.data.bass;
     respondToBeat(lighting.level);
   }
 });

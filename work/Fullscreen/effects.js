@@ -1,7 +1,8 @@
 'use strict';
 
+let applyDisplayEffect;
+
 (() => {
-  if (companionView) return;
   const root=byId('effects'), world=byId('fxWorld'), canvas=byId('fxCanvas');
   const dock=byId('fxDock'), panel=byId('fxPanel'), signal=byId('signal');
   const names={
@@ -22,18 +23,44 @@
     ['speed','Speed',0,25,8],['density','Particles',0,100,74]
   ];
   const saved=storedJson('effectsStudio',{}) || {};
-  let kind=Object.hasOwn(names,saved.kind)?saved.kind:'particle';
+  let kind=typeof saved.kind==='string' && Object.hasOwn(names,saved.kind)?saved.kind:'particle';
   const presets={};
   for(const key of Object.keys(names)) {
     const stored=saved.presets?.[key] || {};
-    presets[key]={colour:colours[stored.colour]?stored.colour:initial[key]};
+    presets[key]={colour:Number.isInteger(stored.colour) && colours[stored.colour]?stored.colour:initial[key]};
     for(const [id,,min,max,value] of sliders)
       presets[key][id]=Number.isInteger(stored[id])?Math.min(max,Math.max(min,stored[id])):value;
   }
   let time=0, last=0, frame=0, idle=0, full=false, energy=0, lastSample=0;
-  let sample=[0,0,0,0];
+  const sync=byId('fxSync'), sourceLabel=signal.querySelector('span'), rim=byId('fxRim');
+  sync.checked=saved.sync!==false;
+  let applied=saved.keep===true;
+  let sample=[0,0,0,0], pendingWaveform='', waveform=null, bands=null;
   const current=()=>presets[kind];
-  const persist=()=>save('effectsStudio',JSON.stringify({kind,presets}));
+  let effectRevision=0;
+  function publishEffect() {
+    displayEffect=world.hidden ? null : {
+      revision:++effectRevision, kind, settings:current(), sync:sync.checked, paused, rim:rim.checked
+    };
+    publishSceneDisplay();
+  }
+  function persist() {
+    save('effectsStudio',JSON.stringify({kind,presets,sync:sync.checked,keep:applied}));
+    publishEffect();
+  }
+  function resetSignal() {
+    sample=[0,0,0,0];
+    pendingWaveform='';
+    lastSample=energy=0;
+    waveform=bands=null;
+    needsPaint=true;
+  }
+  sync.onchange=()=>{
+    resetSignal();
+    byId('fx-bass').disabled=!sync.checked;
+    appearance();
+    persist();
+  };
   const setPanel=show=>{
     panel.hidden=!show;
     byId('fxTune').setAttribute('aria-expanded',String(show));
@@ -49,7 +76,7 @@
   }
   function toggleFull(on) {
     full=on;
-    host.postMessage(on?'studioFull':'studioWindow');
+    host.postMessage(on || fullscreen?'studioFull':'studioWindow');
     byId('fxFull').setAttribute('aria-pressed',String(on));
     root.classList.toggle('immersive',on);
     byId('fxFull').ariaLabel=on?'Exit immersive':'Immersive';
@@ -60,19 +87,22 @@
     const hue=hues[p.colour]-hues[initial[kind]];
     const filter=p.colour===1?'saturate(0)': 'hue-rotate('+hue+'deg)';
     world.style.filter=filter+' brightness('+(.28+p.intensity*.0088)+')';
-    root.style.setProperty('--rim',tint);
+    world.style.setProperty('--rim',tint);
     needsPaint=true;
+    if(companionView)return;
     for(const [i,button] of Array.from(byId('fxColors').children).entries())
       button.setAttribute('aria-pressed',String(i===p.colour));
-    if(!root.hidden) {
-      const data=[Number(byId('fxGlow').checked),prefs.thickness,prefs.spread,prefs.brightness,'music',tint,tint,tint,tint].join('|');
-      if(studioGlow!==data) host.postMessage('desktopGlow:'+data);
-      studioGlow=data;
-    }
+    syncEffectsDesktopGlow();
+  }
+  function syncEffectsDesktopGlow() {
+    desktopEffectTint=root.hidden ? null : colours[current().colour];
+    desktopEffectMotion=root.hidden ? null : sync.checked?'music':'flow';
+    syncDesktopGlow();
   }
   function select(key) {
     kind=key;
-    root.dataset.fx=key;
+    bands=null;
+    root.dataset.fx=world.dataset.fx=key;
     byId('fx-density').parentElement.hidden=['aurora','ring','scope','tunnel','ripple','plasma','matrix','dna','smoke','orbit','grid'].includes(key);
     byId('fxName').textContent=names[key];
     for(const button of dock.children) button.setAttribute('aria-pressed',String(button.dataset.kind===key));
@@ -89,27 +119,30 @@
     fillRange(input);
     input.nextElementSibling.value=id==='speed'?(input.value/10).toFixed(1)+'×':input.value+'%';
   }
-  for(const [id,name,min,max] of sliders) {
-    const label=document.createElement('label'), control=document.createElement('input'), out=document.createElement('output');
-    control.type='range';control.id='fx-'+id;control.min=min;control.max=max;
-    control.setAttribute('aria-label',name);
-    control.oninput=()=>{
-      needsPaint=true;
-      current()[id]=control.valueAsNumber;
-      labelValue(id,control);
-      if(id==='intensity') appearance();
-      persist();
-    };
-    label.append(name,control,out);
-    byId('fxSliders').append(label);
-  }
-  colours.forEach((tint,i)=>{
-    const button=linkButton('',['Gold','Pearl','Blue','Mint','Red','Violet','Pink'][i],()=>{
-      current().colour=i;appearance();persist();
+  function buildControls() {
+    for(const [id,name,min,max] of sliders) {
+      const label=document.createElement('label'), control=document.createElement('input'), out=document.createElement('output');
+      control.type='range';control.id='fx-'+id;control.min=min;control.max=max;
+      control.setAttribute('aria-label',name);
+      control.oninput=()=>{
+        needsPaint=true;
+        current()[id]=control.valueAsNumber;
+        labelValue(id,control);
+        if(id==='intensity') appearance();
+        persist();
+      };
+      label.append(name,control,out);
+      byId('fxSliders').append(label);
+    }
+    colours.forEach((tint,i)=>{
+      const button=linkButton('',['Gold','Pearl','Blue','Mint','Red','Violet','Pink'][i],()=>{
+        current().colour=i;appearance();persist();
+      });
+      button.style.setProperty('--tint',tint);
+      byId('fxColors').append(button);
     });
-    button.style.setProperty('--tint',tint);
-    byId('fxColors').append(button);
-  });
+    byId('fx-bass').disabled=!sync.checked;
+  }
 
   // Flow along a smoothly varying surface with narrow highlights at the folds.
   function liquid(ctx,w,h,t,e) {
@@ -218,37 +251,59 @@
   }
   function render(ctx,w,h,key,t,e,p,thumbnail=false) {
     ctx.clearRect(0,0,w,h);
-    if(drawAuroraField(ctx,w,h,key,t,e,p.density,thumbnail))return;
+    const audio=!thumbnail && sync.checked && !reduceStars.matches ? {waveform,bands} : null;
+    if(drawAuroraField(ctx,w,h,key,t,e,p.density,thumbnail,audio))return;
     if(key==='hole') halo(ctx,w,h,t,e);
     else if(key==='bolt') bolt(ctx,w,h,t,e);
     else if(key==='liquid') liquid(ctx,w,h,t,e);
-    else drawStudioField(ctx,w,h,['#809fff','#8dcfff','#aabbff','#c8e1ff'],key,e*.6,e,t);
+    else drawStudioField(ctx,w,h,['#809fff','#8dcfff','#aabbff','#c8e1ff'],key,e*.6,e,t,audio?.waveform);
     if(!thumbnail) dust(ctx,w,h,t,e,p);
   }
-  for(const [key,name] of Object.entries(names)) {
-    const button=linkButton('',name,()=>select(key));
-    const art=document.createElement('div'), thumb=document.createElement('canvas');
-    thumb.width=240;thumb.height=120;art.append(thumb);
-    button.dataset.kind=key;
-    button.append(art,name);dock.append(button);
-    render(thumb.getContext('2d'),240,120,key,1,.34,presets[key],true);
+  function buildDock() {
+    for(const [key,name] of Object.entries(names)) {
+      const button=linkButton('',name,()=>{
+        applied=true;
+        select(key);
+      });
+      const art=document.createElement('div'), thumb=document.createElement('canvas');
+      thumb.width=240;thumb.height=120;art.append(thumb);
+      button.dataset.kind=key;
+      button.append(art,name);dock.append(button);
+      render(thumb.getContext('2d'),240,120,key,1,.34,presets[key],true);
+    }
   }
   let lastRatio=0;
   function animate(now) {
-    if(root.hidden || document.hidden) {frame=0;return;}
+    if(world.hidden || document.hidden) {frame=0;return;}
     frame=requestAnimationFrame(animate);
     if(now-last<1000/50)return;
     const dt=Math.min(.08,(now-last)/1000);last=now;
     const p=current(), [volume,bass,beat,connected]=sample;
-    const live=!root.hidden && connected && now-lastSample<350;
+    const live=connected && now-lastSample<180;
     const level=live?Math.min(1,Math.sqrt(volume)*1.35):0;
-    const target=live?Math.min(1,level*.32+(Math.sqrt(bass)*1.2+beat*.85)*p.bass/70):0;
-    energy+=(target-energy)*(1-Math.exp(-dt*(target>energy?33:7)));
+    const reactive=sync.checked && !reduceStars.matches;
+    const running=!active || lighting.playing;
+    const idlePulse=reactive && !lighting.playing ? lighting.heartbeatPulse(now) : 0;
+    const audioPulse=reactive && live && running ?
+      level*.46+(Math.sqrt(bass)*1.2+beat*.85)*p.bass/70 : 0;
+    const target=Math.min(1,Math.max(audioPulse,idlePulse*p.bass/70));
     signal.classList.toggle('available',!!live);
     signal.style.setProperty('--volume',Math.round(level*100)+'%');
-    if(paused && !needsPaint && canvas.width===Math.round(canvas.clientWidth*lastRatio) && canvas.height===Math.round(canvas.clientHeight*lastRatio))return;
-    if(!root.hidden && !paused && !reduceStars.matches)root.style.setProperty('--bloom',Math.round(10+energy*28)+'px');
-    if(!paused && !reduceStars.matches) time+=dt*p.speed*.1*(1+energy*.82);
+    const moving=!paused && !reduceStars.matches && (!reactive || running || !!lighting.heartbeat);
+    if(!paused) {
+      if(!running && (energy || waveform)) needsPaint=true;
+      if(!live || !running || !reactive) waveform=bands=null;
+      else if(pendingWaveform) {
+        waveform=decodeWaveform(pendingWaveform);
+        bands=['spectrum','edge','ring','particle'].includes(kind) ? frequencyBands(waveform) : null;
+      } else if(!volume) waveform=bands=null;
+      pendingWaveform='';
+      energy+= (target-energy)*-Math.expm1(-dt*(target>energy?38:9));
+      if(!reactive || (!running && !lighting.heartbeat) || energy<.002) energy=0;
+      if(moving) time+=dt*p.speed*.1*(reactive ? .18+energy*1.65 : 1);
+      world.style.setProperty('--bloom',Math.round(10+energy*28)+'px');
+    }
+    if(!moving && !needsPaint && canvas.width===Math.round(canvas.clientWidth*lastRatio) && canvas.height===Math.round(canvas.clientHeight*lastRatio))return;
     const w=canvas.clientWidth,h=canvas.clientHeight;
     if(!w || !h)return;
     const ratio=Math.min(devicePixelRatio,1.5,1920/w);
@@ -260,48 +315,107 @@
     render(ctx,w,h,kind,time,reduceStars.matches?0:energy*p.intensity*.01,p);
   }
   function enter() {
-    if(active || !root.hidden)return;
+    if(!root.hidden)return;
     if(!sidebar.hidden)showSidebar(false);
     if(!library.hidden)showLibrary(false);
+    if(!equalizerPanel.hidden)showEqualizer(false);
     byId('openEffects').setAttribute('aria-expanded','true');
 
-    lighting.stop();
     if(innerHeight<610)setPanel(false);
     root.hidden=false;document.body.classList.add('effects-open');
-    byId('fxGlow').checked=load('studioGlow')!=='off' && (load('studioGlow')==='on'||desktopSwitch.checked);
-    host.postMessage('studioOn');
-    select(kind);
+    updateEffect();
     dock.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'});
-    if(!frame) frame=requestAnimationFrame(animate);
   }
+  function updateEffect() {
+    const visible=!root.hidden || applied;
+    const wasVisible=!world.hidden;
+    world.hidden=!visible;
+    syncEffectsDesktopGlow();
+    if(!visible) {
+      if(!wasVisible)return;
+      cancelAnimationFrame(frame);frame=0;
+      host.postMessage('studioOff');
+      publishEffect();
+      return;
+    }
+    if(!wasVisible) {
+      resetSignal();
+      appearance();
+      resumePreview();
+    }
+    signal.title=sourceLabel.textContent=active?'Player audio':'System audio';
+    host.postMessage(root.hidden?'studioBackground':'studioOn');
+    publishEffect();
+  }
+  root.addEventListener('trackchange',()=>{
+    resetSignal();
+    updateEffect();
+  });
   function leave() {
     if(root.hidden)return;
     if(full) toggleFull(false);
-    clearTimeout(idle);cancelAnimationFrame(frame);frame=0;
+    clearTimeout(idle);
     byId('openEffects').setAttribute('aria-expanded','false');
     root.hidden=true;document.body.classList.remove('effects-open');
-    host.postMessage('studioOff');
-    studioGlow=null;lastDesktopPrefs='';syncDesktopGlow();lighting.start();
-    input.focus();
+    updateEffect();
+    (active?byId('openEffects'):input).focus();
   }
   host.addEventListener('message',event=>{
-    if(event.data?.studioAudio) {sample=event.data.studioAudio;lastSample=performance.now();}
+    if(world.hidden || !event.data?.studioAudio) return;
+    sample=event.data.studioAudio;
+    lastSample=performance.now();
+    if(paused || !sync.checked || reduceStars.matches || (active && !lighting.playing)) return;
+    pendingWaveform=event.data.waveform || '';
   });
-  const rim=byId('fxRim');
+  document.addEventListener('visibilitychange',resumePreview);
+  if(companionView) {
+    applyDisplayEffect=effect=>{
+      if(effect?.revision===effectRevision || (!effect && world.hidden))return;
+      world.hidden=!effect;
+      if(!effect) {
+        cancelAnimationFrame(frame);
+        frame=effectRevision=0;
+        resetSignal();
+        return;
+      }
+      effectRevision=effect.revision;
+      kind=world.dataset.fx=effect.kind;
+      presets[kind]=effect.settings;
+      sync.checked=effect.sync;
+      paused=effect.paused;
+      world.classList.toggle('rim',effect.rim);
+      bands=null;
+      appearance();
+      resumePreview();
+    };
+    return;
+  }
+  buildControls();
+  buildDock();
   rim.checked=load('studioRim')!=='off';
-  root.classList.toggle('rim',rim.checked);
+  world.classList.toggle('rim',rim.checked);
   rim.onchange=()=>{
-    root.classList.toggle('rim',rim.checked);
+    world.classList.toggle('rim',rim.checked);
     save('studioRim',rim.checked?'on':'off');
+    publishEffect();
   };
+  byId('fxGlow').checked=desktopSwitch.checked;
   byId('fxGlow').onchange=()=>{
-    save('studioGlow',byId('fxGlow').checked?'on':'off');appearance();
+    desktopSwitch.checked=byId('fxGlow').checked;
+    desktopSwitch.onchange();
   };
   byId('fxMusic').onclick=leave;
+  byId('fxClear').onclick=()=>{
+    applied=false;
+    persist();
+    leave();
+  };
   byId('openEffects').onclick=()=>root.hidden?enter():leave();
   byId('fxTune').onclick=()=>setPanel(panel.hidden);
   byId('fxPause').onclick=event=>{
     paused=!paused;
+    publishEffect();
+    needsPaint=true;
     const button=event.currentTarget;
     button.title=button.ariaLabel=paused?'Resume effect':'Pause effect';
     button.setAttribute('aria-pressed',String(paused));
@@ -316,7 +430,7 @@
   world.ondblclick=()=>toggleFull(false);
   for(const event of ['pointermove','pointerdown','pointerup','focusin','wheel']) root.addEventListener(event,wake);
   document.addEventListener('keydown',event=>{
-    if(root.hidden)return;
+    if(root.hidden || (displayOpen && event.key==='Escape'))return;
     wake();
     if(['Escape','F11','F2'].includes(event.key)) {
       event.preventDefault();
@@ -327,7 +441,8 @@
     }
   });
   function resumePreview() {
-    if(!root.hidden && !document.hidden && !frame) frame=requestAnimationFrame(animate);
+    if(!world.hidden && !document.hidden && !frame) frame=requestAnimationFrame(animate);
   }
-  document.addEventListener('visibilitychange',resumePreview);
+  select(kind);
+  if(applied) updateEffect();
 })();

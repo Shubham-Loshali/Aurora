@@ -44,7 +44,7 @@ namespace Prism
                 if (args.Key != Key.Escape && args.Key != Key.F11) return;
                 args.Handled = true;
                 if (args.IsRepeat) return;
-                if (args.Key == Key.Escape) ExitDisplay();
+                if (args.Key == Key.Escape) Close();
                 else ToggleFullscreen();
             };
             Loaded += async delegate {
@@ -74,7 +74,7 @@ namespace Prism
                     browser.WebMessageReceived += delegate(object sender, CoreWebView2WebMessageReceivedEventArgs args) {
                         if (args.Source != url) return;
                         var message = args.TryGetWebMessageAsString();
-                        if (message == "exitRenderer") ExitDisplay();
+                        if (message == "exitRenderer") Close();
                         if (message == "fullscreenRenderer") ToggleFullscreen();
                         if (message != "rendererReady") return;
                         ready = true;
@@ -106,12 +106,6 @@ namespace Prism
         {
             if (fullscreen) RestoreWindow();
             else EnterFullscreen(Forms.Screen.FromHandle(handle));
-        }
-
-        private void ExitDisplay()
-        {
-            if (fullscreen) RestoreWindow();
-            else Close();
         }
 
         internal void EnterFullscreen(Forms.Screen monitor)
@@ -165,6 +159,11 @@ namespace Prism
         {
             frame = json;
             Send("sceneFrame:", json);
+        }
+
+        internal void SendAudio(string json)
+        {
+            if (ready && !closed) Web.CoreWebView2.PostWebMessageAsJson(json);
         }
 
         private void Send(string prefix, string json)

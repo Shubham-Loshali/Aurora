@@ -30,6 +30,14 @@ button:hover { background:#342b41; }
 :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
 #stage,#fallback,canvas { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
 #stage { background:#030305; }
+#stage::after {
+  content:""; position:absolute; inset:0 0 0 auto; width:min(58vw,670px); opacity:0;
+  background:
+    radial-gradient(ellipse 78% 49% at 92% 24%,color-mix(in srgb,var(--glass-light,var(--accent)) 25%,transparent),transparent 94%),
+    radial-gradient(ellipse 64% 44% at 88% 72%,color-mix(in srgb,var(--glass-shade,#7755e8) 24%,transparent),transparent 96%);
+  transition:opacity .22s ease-out;
+}
+body.panel #stage::after { opacity:1; }
 #fallback { opacity:0; }
 #fallback::before {
   content:""; position:absolute; inset:0; border-radius:6px; padding:var(--thin,4px);
@@ -43,7 +51,18 @@ button:hover { background:#342b41; }
 body.panel .scene { grid-template-columns:minmax(0,1fr) clamp(196px,20vw,230px); }
 .scene > header {
   position:absolute; top:0; right:0; z-index:2; display:flex; align-items:center; gap:3px;
-  padding:3px; background:#100d16; border:1px solid #b6a5d330; border-radius:11px;
+  padding:3px; border-radius:11px;
+}
+.scene > header,.scene > aside {
+  background:linear-gradient(145deg,#ffffff12,transparent 65%) #14101bab;
+  border:1px solid #e5d6ff3b;
+  box-shadow:inset 0 1px 0 #ffffff17,0 12px 32px #0005;
+}
+@supports (backdrop-filter:blur(1px)) {
+  .scene > header,.scene > aside {
+    background-color:#16112260;
+    backdrop-filter:blur(18px) saturate(135%);
+  }
 }
 .scene > header button { height:30px; padding:0 10px; border-color:transparent; background:transparent; color:var(--muted); font-size:12px; }
 .scene > header button[aria-expanded=true],
@@ -120,27 +139,69 @@ form button:hover { background:#e6d2ff; }
 }
 #mute:disabled { opacity:.45; cursor:default; }
 .heartbeat {
-  display:flex; width:max-content; justify-self:end; align-items:center; gap:8px;
+  display:flex; max-width:100%; justify-self:end; align-items:center; flex-wrap:wrap; justify-content:flex-end; gap:8px;
   color:var(--muted); font-size:11px;
 }
-.transport { display:flex; align-items:center; gap:7px; }
-.transport button { width:31px; height:31px; padding:0; border-radius:50%; font-size:11px; }
-.transport #toggle {
-  width:38px; height:38px; display:grid; place-items:center;
-  background:#d5b7ff; color:#201230; box-shadow:0 2px 15px #ab70f33b;
+.heartbeat select {
+  min-width:0; padding:4px 5px; color:var(--text); background:#18131f;
+  border:1px solid var(--line); border-radius:6px;
 }
-.transport #toggle:hover { background:#ede0ff; }
+.transport {
+  --transport-key:38px; --transport-primary:48px;
+  display:flex; align-items:center; gap:4px; padding:4px;
+  border:1px solid #ddcaff20; border-radius:16px;
+  background:linear-gradient(160deg,#241d32,#100d16);
+  box-shadow:inset 0 1px 0 #fff1,0 8px 22px #0006;
+}
+.transport button {
+  display:grid; place-items:center; width:var(--transport-key); height:var(--transport-key);
+  padding:0; border:1px solid transparent; border-radius:10px;
+  background:transparent; color:#e6dcef;
+  transition:background-color .16s ease,border-color .16s ease,filter .16s ease,transform .12s ease;
+}
+.transport button:hover { background-color:#332843; border-color:#ddcaff24; }
+.transport button:active { transform:scale(.94); }
+.skip-track::before {
+  content:""; width:16px; height:15px; background:currentColor;
+  clip-path:polygon(6% 5%,70% 46%,70% 9%,91% 9%,91% 91%,70% 91%,70% 54%,6% 95%);
+}
+#previousTrack::before { transform:rotate(180deg); }
+.seek-mark {
+  position:relative; display:grid; place-items:center; width:25px; height:25px; padding-top:1px;
+  font-size:9px; font-weight:700; line-height:1; font-variant-numeric:tabular-nums;
+}
+.seek-arrow { position:absolute; inset:0; pointer-events:none; }
+.seek-arrow::before {
+  content:""; position:absolute; inset:1px; border:1.5px solid currentColor;
+  border-top-color:transparent; border-radius:50%; transform:rotate(-22deg);
+}
+.seek-arrow::after {
+  content:""; position:absolute; top:3px; left:0; width:7px; height:7px;
+  background:currentColor; clip-path:polygon(12% 0,100% 63%,0 100%);
+}
+#forward .seek-arrow::before { transform:scaleX(-1) rotate(-22deg); }
+#forward .seek-arrow::after { left:auto; right:0; transform:scaleX(-1); }
+.transport #toggle {
+  width:var(--transport-primary); height:var(--transport-primary); border-radius:12px;
+  border-color:#f2dfff88; background:linear-gradient(145deg,#f2dbff,#bd99fb);
+  color:#221332; box-shadow:inset 0 1px 0 #fff8,0 4px 14px #a56ce957;
+}
+.transport #toggle:hover { filter:brightness(1.11); }
 #toggle::after {
-  content:""; width:0; height:0; margin-left:2px;
-  border:6px solid transparent; border-right:0; border-left:9px solid currentColor;
+  content:""; width:16px; height:18px; background:currentColor;
+  clip-path:polygon(18% 3%,96% 50%,18% 97%);
 }
 #toggle.playing::after {
-  width:4px; height:12px; margin:0; border:solid currentColor; border-width:0 2.5px;
+  width:14px; height:16px; clip-path:none;
+  background:linear-gradient(90deg,currentColor 36%,transparent 36% 64%,currentColor 64%);
 }
 aside {
   align-self:center; max-height:100%; overflow:auto; min-width:0;
-  padding:16px; border:1px solid #ad8ed635; border-radius:13px;
-  background:linear-gradient(145deg,#17131f,#100d18); scrollbar-width:thin;
+  padding:16px; border-radius:13px; scrollbar-width:thin;
+  animation:panel-open .19s ease-out;
+}
+@keyframes panel-open {
+  from { opacity:0; transform:translateX(7px); }
 }
 #settings { padding:13px; }
 #settings .lighting-group + .lighting-group { border-top:1px solid var(--line); margin-top:12px; }
@@ -190,13 +251,15 @@ input[type=range]:disabled { opacity:.45; cursor:default; }
 }
 .pick input { width:23px; height:15px; padding:0; border:0; background:none; cursor:pointer; }
 .foot { padding-top:10px; border-top:1px solid var(--line); }
+@media(max-width:700px),(max-height:520px) {
+  .transport { --transport-key:31px; --transport-primary:39px; gap:3px; padding:3px; }
+}
 @media(max-height:520px) {
   .scene { inset-block:12px; }
   .stack { width:min(100%,356px); gap:6px; }
   .scene { padding-top:42px; }
   #expand { width:32px; }
   #title { font-size:15px; }
-  .transport #toggle { width:34px; height:34px; }
   aside { padding:11px 13px; }
   .row,.sliderhead { margin-top:8px; }
   #colors { margin:8px 0; }
@@ -204,40 +267,66 @@ input[type=range]:disabled { opacity:.45; cursor:default; }
 }
 @media(forced-colors:active) {
   input[type=checkbox],input[type=range] { appearance:auto; }
+  .scene > header,.scene > aside { background:Canvas; border-color:CanvasText; backdrop-filter:none; }
+  .transport button { border-color:ButtonText; }
+  .skip-track::before,.seek-arrow::after,#toggle::after { background:ButtonText; forced-color-adjust:none; }
 }
+@media(prefers-reduced-motion:reduce) {
+  #stage::after { transition:none; }
+  .scene > aside { animation:none; }
+  .transport button { transition:none; }
+}
+.autoplay-card { margin:12px 0; border-top:1px solid var(--line); padding-top:10px; }
+.autoplay-card label { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:12px; }
+#relatedHint { color:var(--muted); font-size:11px; overflow-wrap:anywhere; }
+#relatedList { padding-left:20px; font-size:12px; overflow-wrap:anywhere; }
+#relatedList li { padding:4px 0; }
+#relatedList:empty { display:none; }
+.related-add { width:100%; padding:5px 7px; text-align:left; overflow-wrap:anywhere; }
+.related-add span { margin-right:6px; color:var(--accent); }
+.link-title small { display:block; color:var(--muted); overflow:hidden; text-overflow:ellipsis; }
 </style>
 <link rel="stylesheet" href="effects.css">
 </head>
 <body>
 <div id="stage"><div id="fallback"></div><canvas></canvas></div>
+<div id="fxWorld" hidden aria-hidden="true"><canvas id="fxCanvas"></canvas></div>
 <div class="scene">
   <header>
     <button id="openEffects" aria-expanded="false" aria-controls="effects">Effects</button>
     <button id="settingsHome" aria-controls="settings" aria-expanded="false">Lighting</button>
-    <button id="libraryButton" aria-controls="library" aria-expanded="false">Queue</button>
-    <button id="expand" aria-label="Enter fullscreen" aria-pressed="false" title="Enter fullscreen (F11)" hidden></button>
+    <button id="libraryButton" aria-controls="library" aria-expanded="false">Queue <span id="queueCount">0</span></button>
+    <button id="equalizerButton" aria-controls="equalizer" aria-expanded="false">EQ</button>
+    <button id="expand" aria-label="Enter fullscreen" aria-pressed="false" title="Enter fullscreen (F11)"></button>
   </header>
   <main id="deck">
     <div class="stack">
       <div id="tile" hidden><div id="picture"></div></div>
-      <section id="lyricStage" class="lyric-stage" aria-label="Synced lyrics" hidden>
-        <span id="lyricSource" hidden>Video captions</span>
-        <img id="sceneArtwork" alt="" hidden>
-        <canvas id="constellation" aria-hidden="true" hidden></canvas>
-        <div id="director" aria-hidden="true" hidden></div>
-        <div id="constellationWords" aria-hidden="true" hidden></div>
-        <div id="stars" aria-hidden="true"></div>
-        <time id="sceneClock" aria-hidden="true" hidden></time>
-        <div class="lyric-lines" id="lyricLines" hidden>
-          <p id="lyricPrevious" class="lyric-adjacent"></p>
-          <p id="lyricCurrent"></p>
-          <p id="lyricNext" class="lyric-adjacent"></p>
-        </div>
-        <p id="lyricMessage" role="status">Finding lyrics…</p>
-        <pre id="lyricPlain" aria-label="Lyrics without timing" tabindex="0" hidden></pre>
-        <div class="lyric-tools">
+      <div class="lyrics-pane">
+        <section id="lyricStage" class="lyric-stage" aria-label="Synced lyrics" hidden>
+          <span id="lyricSource" hidden>Video captions</span>
+          <img id="sceneArtwork" alt="" hidden>
+          <canvas id="constellation" aria-hidden="true" hidden></canvas>
+          <div id="director" aria-hidden="true" hidden></div>
+          <div id="constellationWords" aria-hidden="true" hidden></div>
+          <div id="lyricEcho" aria-hidden="true" hidden></div>
+          <canvas id="lyricWaveform" aria-hidden="true"></canvas>
+          <div id="stars" aria-hidden="true"></div>
+          <time id="sceneClock" aria-hidden="true" hidden></time>
+          <div class="lyric-lines" id="lyricLines" hidden>
+            <p id="lyricPrevious" class="lyric-adjacent"></p>
+            <p id="lyricCurrent"></p>
+            <p id="lyricNext" class="lyric-adjacent"></p>
+          </div>
+          <p id="lyricMessage" role="status">Finding lyrics…</p>
+          <pre id="lyricPlain" aria-label="Lyrics without timing" tabindex="0" hidden></pre>
+        </section>
+        <div class="lyric-tools" role="group" aria-label="Lyrics controls">
           <label class="scene-select">Scene
-            <select id="sceneStyle"><option value="classic">Classic</option><option value="kinetic">Kinetic</option><option value="director">Director</option><option value="constellation">Constellation</option><option value="artwork">Artwork</option><option value="chat">Chat</option><option value="ambient">Ambient</option></select>
+            <select id="sceneStyle">
+              <option value="marquee">Marquee</option><option value="orbit">Orbit</option><option value="echo">Echo</option><option value="waveform">Waveform</option>
+              <option value="classic">Classic</option><option value="kinetic">Kinetic</option><option value="director">Director</option><option value="constellation">Constellation</option><option value="artwork">Artwork</option><option value="chat">Chat</option><option value="ambient">Ambient</option>
+            </select>
           </label>
           <label class="scene-select">Colors
             <select id="scenePalette"><option value="theme">Match scene</option><option value="lighting">Lighting panel</option><option value="violet">Ultraviolet</option><option value="aurora">Aurora</option><option value="ember">Ember</option></select>
@@ -246,7 +335,7 @@ input[type=range]:disabled { opacity:.45; cursor:default; }
           <span class="lyric-sync" role="group" aria-label="Lyric timing" title="Fix lyrics that appear too early or too late"><button id="lyricSooner" type="button">◀ Sooner</button><output id="lyricOffsetValue">0.0s</output><button id="lyricLater" type="button">Later ▶</button></span>
           <button id="ambientDisplayButton" type="button" aria-pressed="false">Lyrics display</button>
         </div>
-      </section>
+      </div>
       <div class="track-header" hidden>
         <div class="song"><h1 id="title"></h1><p id="artist"></p></div>
         <div class="view-switch" role="group" aria-label="Player view">
@@ -263,10 +352,12 @@ input[type=range]:disabled { opacity:.45; cursor:default; }
       </div>
       <div class="actions" hidden>
         <button id="back">Search</button>
-        <div class="transport">
-          <button id="rewind" title="Back 10 seconds" aria-label="Back 10 seconds">−10</button>
-          <button id="toggle" aria-label="Play" title="Play"></button>
-          <button id="forward" title="Forward 10 seconds" aria-label="Forward 10 seconds">+10</button>
+        <div class="transport" role="group" aria-label="Playback controls">
+          <button type="button" id="rewind" title="Back 10 seconds" aria-label="Back 10 seconds"><span class="seek-mark" aria-hidden="true">−10<span class="seek-arrow"></span></span></button>
+          <button type="button" class="skip-track" id="previousTrack" title="Previous song" aria-label="Previous song"></button>
+          <button type="button" id="toggle" aria-label="Play" title="Play"></button>
+          <button type="button" class="skip-track" id="nextTrack" title="Next song" aria-label="Next song"></button>
+          <button type="button" id="forward" title="Forward 10 seconds" aria-label="Forward 10 seconds"><span class="seek-mark" aria-hidden="true">+10<span class="seek-arrow"></span></span></button>
         </div>
         <div class="volume-controls">
           <button id="mute" aria-label="Mute" aria-pressed="false" title="Mute" disabled></button>
@@ -274,8 +365,15 @@ input[type=range]:disabled { opacity:.45; cursor:default; }
         </div>
       </div>
       <div class="heartbeat">
-        <label for="heartbeat">Idle heartbeat</label><input id="heartbeat" type="checkbox" role="switch" checked>
-        <input id="heartbeatVolume" type="range" min="0" max="100" value="100" aria-label="Heartbeat volume">
+        <label for="heartbeat">Idle beat</label><input id="heartbeat" type="checkbox" role="switch" checked>
+        <select id="idleBeatStyle" aria-label="Idle beat pattern">
+          <option value="heartbeat">Heartbeat</option>
+          <option value="soft-pulse">Soft Pulse</option>
+          <option value="lo-fi">Lo-Fi</option>
+          <option value="night-drive">Night Drive</option>
+          <option value="drift">Drift</option>
+        </select>
+        <input id="heartbeatVolume" type="range" min="0" max="100" value="100" aria-label="Idle beat volume">
       </div>
     </div>
   </main>
@@ -303,34 +401,60 @@ input[type=range]:disabled { opacity:.45; cursor:default; }
   </aside>
   <aside id="library" aria-labelledby="libraryTitle" hidden>
     <div class="dlghead"><h2 id="libraryTitle">Queue</h2><button id="closeLibrary" title="Hide Queue" aria-label="Hide Queue">×</button></div>
-    <form id="queueForm" class="library-form"><label for="queueLink" class="sr-only">YouTube link to queue</label><input id="queueLink" placeholder="Paste a YouTube link"><button>Add</button></form>
+    <form id="queueForm" class="library-form">
+      <label for="queueLink" class="sr-only">Song name, artist, or YouTube link</label>
+      <input id="queueLink" placeholder="Song name or link" autocomplete="off" maxlength="450">
+      <button id="queueSubmit" type="submit">Search</button>
+    </form>
     <p id="queueMessage" role="status"></p>
+    <ul id="queueSearchResults" class="link-list" aria-label="Song search results" hidden></ul>
     <h3>Up Next</h3><ul id="queueItems" class="link-list"></ul>
+    <div class="autoplay-card">
+      <label for="relatedPlay">Related autoplay<input id="relatedPlay" type="checkbox" role="switch" aria-describedby="relatedHint" checked></label>
+      <p id="relatedHint" role="status"></p>
+      <ol id="relatedList" aria-label="Upcoming related songs"></ol>
+    </div>
     <h3>Recent</h3><ul id="recentItems" class="link-list"></ul>
   </aside>
-<section id="effects" aria-label="Effects studio" hidden>
-  <div id="fxWorld"><canvas id="fxCanvas" aria-hidden="true"></canvas></div>
-  <div id="fxBar">
-    <button id="fxPause" aria-label="Pause effect" title="Pause effect"></button>
-    <strong id="fxName"></strong>
-    <div id="signal" title="System audio"><i></i><span>System audio</span><b></b></div>
-    <button id="fxFull" title="Immersive (F11)" aria-label="Immersive" aria-pressed="false"></button>
-  </div>
-  <div id="fxLibrary">
-    <div class="fxTop"><h2>Effects</h2><button id="fxMusic" title="Close effects" aria-label="Close effects">&#215;</button></div>
-    <div id="fxTabs" role="group" aria-label="Filter effects">
-      <button aria-pressed="true">All</button><button aria-pressed="false">Ambient</button><button aria-pressed="false">Audio reactive</button>
+  <aside id="equalizer" aria-labelledby="equalizerTitle" hidden>
+    <div class="dlghead">
+      <h2 id="equalizerTitle">Equalizer</h2>
+      <button id="closeEqualizer" type="button" aria-label="Close equalizer">×</button>
     </div>
-    <div id="fxDock" role="group" aria-label="Choose effect"></div>
-    <button id="fxTune" aria-expanded="true" aria-controls="fxPanel" title="Toggle controls (F2)">Controls</button>
-    <section id="fxPanel" aria-label="Effect controls">
-      <div id="fxSliders"></div>
-      <div class="fxRow">Colour<div id="fxColors"></div></div>
-      <label class="fxRow">Edge lighting<input id="fxRim" type="checkbox" role="switch"></label>
-      <label class="fxRow">Desktop glow<input id="fxGlow" type="checkbox" role="switch"></label>
-    </section>
-  </div>
-</section>
+    <label class="row">Equalizer<input id="eqEnabled" type="checkbox" role="switch" checked></label>
+    <label class="row">Preset<select id="eqPreset"></select></label>
+    <div id="eqBands" role="group" aria-label="Frequency bands"></div>
+    <button id="eqOpenFile" type="button">Open audio file</button>
+    <input id="eqFile" type="file" accept="audio/*,.mp3,.wav,.flac,.m4a,.aac,.ogg,.opus" hidden>
+    <p id="eqScope">Works with local audio files and idle beats.</p>
+  </aside>
+  <section id="effects" aria-label="Effects studio" hidden>
+    <div id="fxBar">
+      <button id="fxPause" aria-label="Pause effect" title="Pause effect"></button>
+      <strong id="fxName"></strong>
+      <div id="signal" title="System audio"><i></i><span>System audio</span><b></b></div>
+      <button id="fxFull" title="Immersive (F11)" aria-label="Immersive" aria-pressed="false"></button>
+    </div>
+    <div id="fxLibrary">
+      <div class="fxTop">
+        <h2>Effects</h2>
+        <button id="fxClear" type="button">Clear effect</button>
+        <button id="fxMusic" title="Close Effects panel" aria-label="Close Effects panel">×</button>
+      </div>
+      <div id="fxTabs" role="group" aria-label="Filter effects">
+        <button aria-pressed="true">All</button><button aria-pressed="false">Ambient</button><button aria-pressed="false">Audio reactive</button>
+      </div>
+      <div id="fxDock" role="group" aria-label="Choose effect"></div>
+      <button id="fxTune" aria-expanded="true" aria-controls="fxPanel" title="Toggle controls (F2)">Controls</button>
+      <section id="fxPanel" aria-label="Effect controls">
+        <label class="fxRow">Auto Sync<input id="fxSync" type="checkbox" role="switch" checked></label>
+        <div id="fxSliders"></div>
+        <div class="fxRow">Colour<div id="fxColors"></div></div>
+        <label class="fxRow">Edge lighting<input id="fxRim" type="checkbox" role="switch"></label>
+        <label class="fxRow">Desktop glow<input id="fxGlow" type="checkbox" role="switch"></label>
+      </section>
+    </div>
+  </section>
 </div>
 <script src="glow.js"></script>
 <script src="player.js"></script>
@@ -341,9 +465,10 @@ input[type=range]:disabled { opacity:.45; cursor:default; }
 <script src="lyrics.js"></script>
 <script src="director.js"></script>
 <script src="scenes.js"></script>
-<script src="display.js"></script>
+<script src="equalizer.js"></script>
 <script src="visuals.js"></script>
 <script src="fields.js"></script>
 <script src="effects.js"></script>
+<script src="display.js"></script>
 </body>
 </html>

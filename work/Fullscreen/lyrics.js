@@ -90,7 +90,7 @@ function candidateScore(record, hint, seconds) {
   const title = normalizedSongText(hint.title);
   const artist = normalizedSongText(typeof record.artistName === 'string' ? record.artistName : '');
   if (!track || !title) return 0;
-  const exact = track === title;
+  const exact = track.replaceAll(' ','') === title.replaceAll(' ','');
   const variant = track.startsWith(title + ' ') || title.startsWith(track + ' ');
   if (!exact && (!variant || Math.min(track.length,title.length) < 8)) return 0;
   const sameArtist = artist && [hint.artist, hint.credit].some(value => {
@@ -142,6 +142,12 @@ async function findAutomaticLyrics(id, hints, seconds, signal) {
   const edit = knownLyricEdits[id];
   if (edit && Math.abs(seconds-edit.duration) <= 3) {
     const record = await lookup('/lyrics/record/' + edit.record);
+    if (edit.cueTimes && record?.id === edit.record && typeof record.syncedLyrics === 'string') {
+      const cues = parseLrc(record.syncedLyrics);
+      if (cues.length === edit.cueTimes.length && cues.every(cue=>!cue.words.length)) {
+        return {source:timedLyricSource(cues.map((cue,index)=>({time:edit.cueTimes[index],text:cue.text})))};
+      }
+    }
     const aligned = lyricsForRecord(record, seconds, edit.alignment);
     if (aligned?.source) return aligned;
   }
@@ -188,10 +194,11 @@ function timedLyricSource(cues) {
 function captionLyrics(body) {
   const cues = [];
   for (const event of Array.isArray(body?.events) ? body.events : []) {
-    const text = (event.segs || []).map(segment=>segment.utf8).join('').trim();
+    if (!Array.isArray(event?.segs)) continue;
+    const text = event.segs.map(segment=>typeof segment?.utf8 === 'string' ? segment.utf8 : '').join('').trim();
     if (!text || /^\[[^\]]+\]$/.test(text)) continue;
     const start = Number(event.tStartMs), length = Number(event.dDurationMs);
-    if (!Number.isFinite(start)) continue;
+    if (!Number.isFinite(start) || start < 0) continue;
     cues.push({time:start/1000, end:length>0 ? (start+length)/1000 : NaN, text});
   }
   if (cues.length<3) return null;
@@ -209,7 +216,8 @@ async function findAlternateLyrics(hint, seconds, lookup) {
   if (!hint?.title || !(hint.credit || hint.artist)) return null;
   const query = (hint.title + ' ' + (hint.credit || hint.artist)).slice(0,160);
   const result = await lookup('/catalog/lyrics?' + new URLSearchParams({q:query}));
-  const candidates = (Array.isArray(result?.hits) ? result.hits : []).filter(hit=>/^[A-Z]{2}[A-Z0-9]{3}[0-9]{7}$/.test(hit.isrc));
+  const candidates = (Array.isArray(result?.hits) ? result.hits : []).filter(hit=>
+    typeof hit?.isrc === 'string' && /^[A-Z]{2}[A-Z0-9]{3}[0-9]{7}$/.test(hit.isrc));
   const tolerance = Math.min(6, Math.max(3, seconds * .025));
   const ranked = candidates.map(hit=>({hit, score:candidateScore({
     trackName:hit.title, artistName:hit.artist, duration:hit.duration, plainLyrics:true
@@ -339,7 +347,8 @@ function cachedTranscript(id, seconds) {
 
 function rememberFoundLyrics(id, duration, value) {
   if (value?.transcribed) {
-    const cache = storedJson('localTranscripts:v1',{}) || {};
+    const stored = storedJson('localTranscripts:v1',{});
+    const cache = typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
     delete cache[id];
     cache[id]={created:Date.now(),duration,value};
     for (const old of Object.keys(cache).slice(0,-24)) delete cache[old];
@@ -352,6 +361,28 @@ function rememberFoundLyrics(id, duration, value) {
 
 // These video intervals were measured against the corresponding official audio releases.
 const knownLyricEdits = {
+  // These uploads have different lead-ins and their drift varies by line.
+  // Times include the empty cues that clear the stage during instrumental gaps.
+  y4wXi4v3vgU: {
+    duration:207,
+    record:31328438,
+    cueTimes:[
+      12.10,17.62,24.22,30.87,37.03,42.35,48.07,53.77,
+      60.46,63.92,70.47,72.49,75.93,83.68,87.19,95.27,
+      99.07,107.00,110.30,118.56,122.13,130.30,133.20,141.97,
+      145.20,152.75,156.98,164.28,168.57,175.70,179.88,186.86,
+      191.05,196.23
+    ]
+  },
+  '_-6xEuBYq6I': {
+    duration:207,
+    record:30217738,
+    cueTimes:[
+      9.27,18.55,28.58,37.58,46.97,57.13,65.85,75.06,
+      84.24,92.61,102.69,111.64,120.45,129.74,138.79,147.96,
+      156.26,166.36,175.73,184.92,193.72,200.70
+    ]
+  },
   hoNb6HuNmU0: {
     duration:239,
     record:12634206,

@@ -20,10 +20,12 @@ function monoWave(audio) {
 
 function transcriptLyrics(body, seconds) {
   const cues=[];
-  for (const segment of body?.transcription || []) {
-    const text=(segment.text || '').trim();
+  if (!Array.isArray(body?.transcription)) return null;
+  for (const segment of body.transcription) {
+    if (typeof segment?.text !== 'string' || !Array.isArray(segment.tokens)) continue;
+    const text=segment.text.trim();
     const start=Number(segment.offsets?.from)/1000, end=Number(segment.offsets?.to)/1000;
-    const tokens=(segment.tokens || []).filter(token=>/\p{L}/u.test(token.text) && !token.text.startsWith('[_'));
+    const tokens=segment.tokens.filter(token=>typeof token?.text === 'string' && /\p{L}/u.test(token.text) && !token.text.startsWith('[_'));
     if (!tokens.length || !/\p{L}/u.test(text) || /^[[(].*[\])]$/u.test(text) ||
         !Number.isFinite(start) || !Number.isFinite(end) || start<0 || end<=start || end>seconds+1 ||
         tokens.reduce((sum,token)=>sum+(Number(token.p)||0),0)/tokens.length<.65 ||
@@ -31,6 +33,7 @@ function transcriptLyrics(body, seconds) {
     cues.push({time:start,end:Math.min(seconds,end),text});
   }
   if (new Set(cues.map(cue=>normalizedSongText(cue.text))).size<2) return null;
+  cues.sort((a,b)=>a.time-b.time);
   const lines=[];
   for (let i=0;i<cues.length;i++) {
     const cue=cues[i];

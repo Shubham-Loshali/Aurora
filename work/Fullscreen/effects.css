@@ -1,7 +1,16 @@
-body.playing #openEffects, body.effects-open #stage {display:none}
+body:has(#fxWorld:not([hidden])):not(:has(#settings:not([hidden]))) #stage, body.effects-open #expand {display:none}
+body:has(#fxWorld:not([hidden])) #stage {z-index:1;background:transparent;mix-blend-mode:screen}
+body:has(#fxWorld:not([hidden])) .scene {z-index:2}
 body.effects-open .scene {grid-template-columns:minmax(0,1fr) clamp(245px,24vw,318px)}
-body.effects-open #deck {position:relative;z-index:1;text-shadow:0 1px 5px black}
-body.effects-open .stack {background:radial-gradient(ellipse,#05040ae6,transparent 72%)}
+body:has(#fxWorld:not([hidden])) #deck {text-shadow:0 1px 5px black}
+body:has(#fxWorld:not([hidden])) .stack {background:radial-gradient(ellipse,#05040a70,transparent 75%)}
+body:has(#fxWorld:not([hidden])) .timeline {background:#08060dc7;border-radius:8px;padding:3px 8px}
+body:has(#fxWorld:not([hidden])) .lyric-stage {
+  background:radial-gradient(ellipse at center,#05040a85,transparent 82%);
+  text-shadow:0 2px 8px #000,0 0 14px #000;
+}
+body:has(#fxWorld:not([hidden])) .lyric-stage #sceneArtwork {opacity:.32}
+body:has(#fxWorld:not([hidden])) .lyric-stage::before {opacity:.32}
 #effects {
   --accent:#c49afa;--line:#ffffff19;min-height:0;min-width:0;
   display:grid;grid-template-rows:auto auto minmax(0,1fr) auto auto auto;
@@ -13,19 +22,19 @@ body.effects-open .stack {background:radial-gradient(ellipse,#05040ae6,transpare
 #effects:not(.immersive):before {position:absolute;inset:0}
 #fxLibrary {display:contents}
 #fxLibrary>* {position:relative;z-index:1;min-width:0}
-#effects.rim:after {content:"";position:fixed;inset:0;pointer-events:none;border:2px solid transparent;
-  border-image:linear-gradient(125deg,var(--rim),#654bff,#70edff) 1;box-shadow:inset 0 0 var(--bloom,10px) color-mix(in srgb,var(--rim) 42%,transparent)}
+#fxWorld.rim:after {content:"";position:absolute;inset:0;pointer-events:none;border:2px solid transparent;
+  border-image:linear-gradient(125deg,var(--rim),#654bff,#70edff) 1;box-shadow:inset 0 0 var(--bloom,10px) color-mix(in srgb,var(--rim) 65%,transparent)}
 #effects button {color:inherit;border:0;background:none;font:inherit;padding:6px;border-radius:5px}
 #effects button:focus-visible {outline:2px solid var(--accent);outline-offset:-2px}
 #effects button:hover {background:#ffffff10}
-#fxWorld {position:fixed;inset:0;background:#020205;overflow:hidden}
-#effects:not(.immersive) #fxWorld {opacity:.48;pointer-events:none}
-[data-fx=hole] #fxWorld,#fxDock [data-kind=hole] div {background:#070302 url(eclipse.png) center/cover}
-[data-fx=rain] #fxWorld,#fxDock [data-kind=rain] div {background:#071530 url(rain.png) center/cover}
-[data-fx=spiral] #fxWorld,#fxDock [data-kind=spiral] div {background:radial-gradient(ellipse,#5e3263,#121533 39%,#02020b 79%)}
-[data-fx=bolt] #fxWorld,#fxDock [data-kind=bolt] div {background:radial-gradient(ellipse,#112951,#020615 75%)}
-[data-fx=liquid] #fxWorld,#fxDock [data-kind=liquid] div {background:linear-gradient(145deg,#08081f,#152030 50%,#080819)}
-[data-fx=waves] #fxWorld,#fxDock [data-kind=waves] div {background:radial-gradient(ellipse,#24314c,#05060d 70%)}
+#fxWorld {position:fixed;inset:0;background:#020205;overflow:hidden;pointer-events:none;opacity:.82}
+body:has(#effects.immersive) #fxWorld {opacity:1;pointer-events:auto}
+#fxWorld[data-fx=hole],#fxDock [data-kind=hole] div {background:#070302 url(eclipse.png) center/cover}
+#fxWorld[data-fx=rain],#fxDock [data-kind=rain] div {background:#071530 url(rain.png) center/cover}
+#fxWorld[data-fx=spiral],#fxDock [data-kind=spiral] div {background:radial-gradient(ellipse,#5e3263,#121533 39%,#02020b 79%)}
+#fxWorld[data-fx=bolt],#fxDock [data-kind=bolt] div {background:radial-gradient(ellipse,#112951,#020615 75%)}
+#fxWorld[data-fx=liquid],#fxDock [data-kind=liquid] div {background:linear-gradient(145deg,#08081f,#152030 50%,#080819)}
+#fxWorld[data-fx=waves],#fxDock [data-kind=waves] div {background:radial-gradient(ellipse,#24314c,#05060d 70%)}
 #fxBar,#signal,.fxTop,.fxRow,#fxColors,#fxTabs {display:flex;align-items:center}
 #fxBar {position:relative;z-index:1;grid-row:6;gap:6px;padding-top:6px;border-top:1px solid var(--line)}
 #effects:not(.immersive) #signal span {display:none}
@@ -44,6 +53,7 @@ body.effects-open .stack {background:radial-gradient(ellipse,#05040ae6,transpare
 #effects #fxMusic {font-size:17px;padding:1px 7px;background:#ffffff08;border:1px solid var(--line)}
 .fxTop,.fxRow {justify-content:space-between}
 .fxTop h2 {font-size:17px;letter-spacing:-.5px;margin:0}
+#effects #fxClear {margin-left:auto;margin-right:8px;font-size:12px;color:#d9c9e9}
 #fxTabs {gap:10px;justify-content:space-between;border-bottom:1px solid var(--line)}
 #fxTabs button {border-radius:0;padding:7px 2px 10px;color:#bcbec7;font-size:12px;border-bottom:2px solid transparent}
 #fxTabs [aria-pressed=true] {border-color:var(--accent);color:white}
@@ -66,13 +76,13 @@ body.effects-open .stack {background:radial-gradient(ellipse,#05040ae6,transpare
 #fxColors {gap:8px}
 #effects #fxColors button {padding:0;width:14px;height:14px;border-radius:50%;background:var(--tint)}
 #fxColors button[aria-pressed=true] {outline:1px solid white;outline-offset:3px}
-:is(#fxGlow,#fxRim) {width:36px;height:20px;padding:3px}
-:is(#fxGlow,#fxRim):checked {background:var(--accent)}
-:is(#fxGlow,#fxRim):before {width:14px;height:14px;background:white}
-:is(#fxGlow,#fxRim):checked:before {background:#181715}
+#effects input[role=switch] {width:36px;height:20px;padding:3px}
+#effects input[role=switch]:checked {background:var(--accent)}
+#effects input[role=switch]:before {width:14px;height:14px;background:white}
+#effects input[role=switch]:checked:before {background:#181715}
 body:has(#effects.immersive) .scene>:is(header,#deck) {display:none}
 #effects.immersive {position:fixed;inset:0;display:block;padding:0;border:0}
-#effects.immersive #fxLibrary,#effects.immersive:before,#effects.immersive.rim:after {display:none}
+#effects.immersive #fxLibrary,#effects.immersive:before {display:none}
 #effects.immersive #fxBar {position:absolute;inset:auto 0 0;gap:12px;padding:38px 18px 16px;background:linear-gradient(transparent,#000c);border:0}
 #effects.quiet {cursor:none}
 #effects.quiet #fxBar {opacity:0;pointer-events:none}

@@ -1,7 +1,58 @@
 'use strict';
 
+function decodeWaveform(encoded) {
+  const bytes=atob(encoded);
+  const samples=new Float32Array(bytes.length/2);
+  for(let i=0;i<samples.length;i++) {
+    const value=bytes.charCodeAt(i*2) | bytes.charCodeAt(i*2+1)<<8;
+    samples[i]=(value<<16>>16)/32768;
+  }
+  return samples;
+}
+
+// Window the last 2048 samples and group FFT peaks into logarithmic bands.
+// Reuse the transform buffers and coefficients across frames.
+const frequencyBands=(()=>{
+  const size=2048, real=new Float32Array(size), imaginary=new Float32Array(size);
+  const window=Float32Array.from(real,(_,i)=>.5-.5*Math.cos(2*Math.PI*i/size));
+  const cosine=Float32Array.from(real,(_,i)=>Math.cos(2*Math.PI*i/size));
+  const sine=Float32Array.from(real,(_,i)=>-Math.sin(2*Math.PI*i/size));
+  const edges=Array.from({length:49},(_,i)=>Math.round(2*400**(i/48)));
+  return samples=>{
+    imaginary.fill(0);
+    for(let i=0,j=0;i<size;i++) {
+      real[j]=samples[i]*window[i];
+      let bit=size>>1;
+      while(j & bit) {j^=bit;bit>>=1;}
+      j^=bit;
+    }
+    for(let span=2;span<=size;span*=2) {
+      const half=span/2;
+      for(let start=0;start<size;start+=span) {
+        for(let i=0;i<half;i++) {
+          const a=start+i,b=a+half,k=i*size/span;
+          const x=cosine[k]*real[b]-sine[k]*imaginary[b];
+          const y=sine[k]*real[b]+cosine[k]*imaginary[b];
+          real[b]=real[a]-x;imaginary[b]=imaginary[a]-y;
+          real[a]+=x;imaginary[a]+=y;
+        }
+      }
+    }
+    const bands=new Float32Array(edges.length-1);
+    for(let i=0;i<bands.length;i++) {
+      let peak=0;
+      for(let j=edges[i];j<=edges[i+1];j++)
+        peak=Math.max(peak,real[j]**2+imaginary[j]**2);
+      // Map -74 dB to silence and 0 dB to full height, including quiet output devices.
+      const amplitude=Math.sqrt(peak)*4/size;
+      bands[i]=Math.min(1,Math.max(0,Math.log10(amplitude/.0002)/Math.log10(5000)));
+    }
+    return bands;
+  };
+})();
+
 // Shared coordinates for the preset thumbnails and the live canvas.
-function drawAuroraField(ctx,w,h,key,t,e,density,thumb) {
+function drawAuroraField(ctx,w,h,key,t,e,density,thumb,audio) {
   if(['hole','liquid','bolt','waves','spiral','rain'].includes(key))return false;
   const {sin,cos,PI,abs,pow}=Math, tau=PI*2, s=Math.min(w,h), k=Math.max(.35,s/640);
   const count=Math.round((thumb?125:850)*(.2+density/100));
@@ -25,7 +76,13 @@ function drawAuroraField(ctx,w,h,key,t,e,density,thumb) {
     if(width){ctx.lineWidth=k*width;ctx.strokeStyle=color;ctx.stroke();}
     else {ctx.fillStyle=color;ctx.fill();}
   }
-  const amplitude=u=>.07+(.24+.58*e)*(.5+.5*sin(11*u+t*2))*(.6+.4*cos(u*46-t*4));
+  const bands=audio?.bands;
+  const amplitude=u=>{
+    if(!audio) return .07+(.24+.58*e)*(.5+.5*sin(11*u+t*2))*(.6+.4*cos(u*46-t*4));
+    if(!bands) return 0;
+    const index=u*(bands.length-1), left=Math.floor(index);
+    return bands[left]+(bands[Math.ceil(index)]-bands[left])*(index-left);
+  };
   switch(key) {
     case 'particle': {
       const rows=thumb?24:Math.round(24+density*.62),cols=thumb?96:Math.min(340,Math.round(w/3));
@@ -36,7 +93,8 @@ function drawAuroraField(ctx,w,h,key,t,e,density,thumb) {
         const d=(1+light*1.5+e)*k;
         for(let i=0;i<cols;i++){
           const u=(i+.32*sin(phase))/cols;
-          const y=.5+.105*sin(10*u+t*.9+phase)+(.085+e*.085)*cos(17*u-phase*.6-t)+.10*sin(5*u+phase*.42+t*.5);
+          const y=.5+.105*sin(10*u+t*.9+phase)+(.085+e*.085)*cos(17*u-phase*.6-t)+.10*sin(5*u+phase*.42+t*.5)
+            + (bands ? .16*amplitude(i/cols)*cos(phase) : 0);
           ctx.fillRect(u*w,h*y,d,d);
         }
       }
@@ -45,7 +103,7 @@ function drawAuroraField(ctx,w,h,key,t,e,density,thumb) {
     case 'aurora': {
       for(let layer=0;layer<3;layer++){
         for(let i=0;i<260;i++){
-          const u=i/260, y=h*(.62+.13*sin(6*u+t*.45+layer)+.07*sin(13*u+t*.9+layer));
+          const u=i/260, y=h*(.62+(.13+.09*e)*sin(6*u+t*.45+layer)+.07*sin(13*u+t*.9+layer));
           const a=.55+.35*cos(25*u+t+layer)+.1*sin(151*u+t);
           const g=ctx.createLinearGradient(0,y-h*.52,0,y);
           g.addColorStop(0,'transparent');g.addColorStop(.78,hue(195+layer*24,.12*a));
@@ -57,18 +115,21 @@ function drawAuroraField(ctx,w,h,key,t,e,density,thumb) {
     }
     case 'spectrum':case 'edge': {
       const n=36+Math.round(density*.55);
+      const behindLyrics=!thumb && active && lyricsMode;
+      const baseline=behindLyrics ? .5 : .72;
+      const height=behindLyrics ? .52 : .78;
       for(let side=0;side<(key==='edge'?4:1);side++){
         ctx.save();
         const length=side%2?h:w;
         ctx.translate([0,w,w,0][side],[0,0,h,h][side]);ctx.rotate(side*PI/2);
         for(let i=0;i<n;i++){
-          const u=i/n, a=amplitude(u+side)*(.65+.35*sin(i*73+t*3));
+          const u=i/n, a=audio ? .006+.88*amplitude(u) : amplitude(u+side)*(.65+.35*sin(i*73+t*3));
           ctx.fillStyle=hue(key==='edge'?220+65*u:310-305*u);
           const bar=length/n*.74;
           if(key==='edge')ctx.fillRect(u*length,0,bar,s*a*.4);
           else {
-            ctx.fillRect(u*w,h*.72,bar,-h*a*.78);
-            ctx.globalAlpha=.17;ctx.fillRect(u*w,h*.74,bar,h*a*.34);ctx.globalAlpha=1;
+            ctx.fillRect(u*w,h*baseline,bar,-h*a*height);
+            ctx.globalAlpha=.17;ctx.fillRect(u*w,h*(baseline+.02),bar,h*a*.34);ctx.globalAlpha=1;
           }
         }
         ctx.restore();
@@ -101,7 +162,10 @@ function drawAuroraField(ctx,w,h,key,t,e,density,thumb) {
         ctx.beginPath();
         for(let j=0;j<=300;j++){
           const u=j/300, v=i*.022;
-          const wave=smoke?.18*sin(u*7+v+t*.54)+.1*sin(u*11-v*1.7+t):sin(34*u-t*4)*amplitude(u)*.74+.026*sin(89*u+t);
+          let wave;
+          if(smoke) wave=(.18+.09*e)*sin(u*7+v+t*.54)+.1*sin(u*11-v*1.7+t);
+          else if(audio) wave=(audio.waveform?.[Math.round(u*2047)] ?? 0)*.46;
+          else wave=sin(34*u-t*4)*amplitude(u)*.74+.026*sin(89*u+t);
           ctx.lineTo(u*w,h*(.5+wave));
         }
         ctx.strokeStyle=smoke?gradient:'#38ffa2';ctx.globalAlpha=smoke?.08:[.08,.27,1][i];
@@ -111,6 +175,7 @@ function drawAuroraField(ctx,w,h,key,t,e,density,thumb) {
     }
     case 'matrix': {
       const d=Math.max(thumb?5:12,s/38);
+      ctx.globalAlpha=.65+.35*e;
       ctx.font=d+'px Consolas';
       for(let i=0;i<w/d;i++){
         const [a,b]=visualSeeds[i%1300],y=((a+t*(.09+b*.28))%1)*(h+14*d);
@@ -145,9 +210,9 @@ function drawAuroraField(ctx,w,h,key,t,e,density,thumb) {
     }
     case 'tunnel':case 'ripple': {
       for(let i=0;i<24;i++){
-        const u=((i+t*(2+e))%24)/24;
+        const u=((i+t*2)%24)/24;
         if(key==='tunnel'){
-          const r=s*u*u*.94;
+          const r=s*u*u*(.94+.2*e);
           ctx.beginPath();
           for(let j=0;j<=6;j++){
             const a=j*tau/6+t*.3+u*2;
@@ -156,7 +221,7 @@ function drawAuroraField(ctx,w,h,key,t,e,density,thumb) {
           ctx.strokeStyle=hue(195+u*105,u);ctx.lineWidth=k*(1+u*4);ctx.stroke();
         }else{
           const [a,b]=visualSeeds[i];
-          ctx.beginPath();ctx.ellipse(w*a,h*b,s*u*.28,s*u*.105,0,0,tau);
+          ctx.beginPath();ctx.ellipse(w*a,h*b,s*u*(.28+.1*e),s*u*(.105+.06*e),0,0,tau);
           ctx.strokeStyle=hue(201,.9*(1-u));ctx.lineWidth=k*2;ctx.stroke();
         }
       }
@@ -185,17 +250,17 @@ function drawAuroraField(ctx,w,h,key,t,e,density,thumb) {
             const mx=w*(a+.6-u),my=h*u;
             const tail=ctx.createLinearGradient(mx,my,mx+s*.22,my-s*.16);
             tail.addColorStop(0,'#c8f4ff');tail.addColorStop(1,'transparent');
-            line(mx,my,mx+s*.22,my-s*.16,tail,2.5);
+            line(mx,my,mx+s*(.22+.14*e),my-s*(.16+.1*e),tail,2.5+e*2);
           }else circle(w*a,h*b,k*c,'#89adcd');
         }else if(key==='flies'){
           const y=h*b+cos(t+i)*s*.06;
           ctx.globalAlpha=.56+.43*sin(i+t*2);
-          glow(x,y,k*(7+c*14),'#e9d333');circle(x,y,k*2,'#fff9c7');
-        }else if(key==='snow')circle(x,u*h,k*(.7+c*3),hue(210,.28+c*.7,94));
+          glow(x,y,k*(7+c*14+e*15),'#e9d333');circle(x,y,k*(2+e),'#fff9c7');
+        }else if(key==='snow')circle(x,u*h,k*(.7+c*3+e*2),hue(210,.28+c*.7,94));
         else{
           const y=h*(1-u*u);
           ctx.globalAlpha=1-u;
-          line(x,y,x+2*k,y+7*k,hue(12+c*31),1+3*c);
+          line(x,y,x+2*k,y+(7+9*e)*k,hue(12+c*31),1+3*c);
         }
       }
     }

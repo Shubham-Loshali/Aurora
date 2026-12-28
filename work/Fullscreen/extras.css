@@ -11,9 +11,11 @@
 .view-switch button { font-size:11px; padding:3px 9px; background:none; border:0; border-radius:6px; }
 .view-switch button[aria-pressed=true] { background:#d5b7ff; color:#21132d; }
 #heartbeatVolume { width:58px; margin:0; }
+.lyrics-pane { display:grid; gap:8px; min-width:0; }
+.lyrics-pane:has(> .lyric-stage[hidden]) { display:none; }
 .lyric-stage {
-  position:relative; isolation:isolate; grid-column:1/-1; display:grid;
-  place-items:center; min-height:clamp(176px,30vh,330px); padding:24px 13px 56px;
+  position:relative; isolation:isolate; display:grid;
+  place-items:center; min-height:clamp(176px,30vh,330px); padding:24px 13px;
   text-align:center; overflow:hidden; border-radius:14px;
 }
 .lyric-lines { min-width:0; max-width:100%; }
@@ -30,7 +32,10 @@
   overflow-wrap:anywhere;
   margin:6px 0 0; padding:2px 12px; font:inherit; line-height:1.6;
 }
-.lyric-tools { position:absolute; bottom:10px; display:flex; gap:7px; }
+.lyric-tools {
+  display:flex; flex-wrap:wrap; justify-content:center; align-items:center;
+  gap:7px; padding:8px; border:1px solid var(--line); border-radius:12px; background:#100d16;
+}
 .lyric-tools button { font-size:11px; padding:4px 8px; }
 #stars { position:absolute; inset:0; z-index:-1; pointer-events:none; }
 .star {
@@ -41,27 +46,30 @@
 }
 .star:nth-child(even) { width:6px; height:6px; opacity:.18; }
 body.lyric-mode #deck { container-type:inline-size; padding-block:6px 12px; }
-body.lyric-mode .stack {
-  width:min(100%,760px); max-width:none; display:grid;
-  grid-template-columns:200px minmax(0,1fr); column-gap:17px;
+body.lyric-mode .stack { width:min(100%,760px); }
+body.lyric-mode #tile {
+  position:fixed; top:0; left:0; width:200px; height:200px; aspect-ratio:auto;
+  visibility:hidden; pointer-events:none;
 }
-body.lyric-mode #tile { width:200px; height:200px; grid-row:2 / span 5; grid-column:1; }
-body.lyric-mode .track-header,body.lyric-mode .timeline,
-body.lyric-mode .actions,body.lyric-mode .heartbeat { grid-column:2; }
 @container (max-width:515px) {
-  body.lyric-mode .stack { grid-template-columns:minmax(0,1fr); width:min(100%,440px); }
-  body.lyric-mode #tile { grid-column:1; grid-row:auto; justify-self:center; }
-  body.lyric-mode .track-header,body.lyric-mode .timeline,
-  body.lyric-mode .actions,body.lyric-mode .heartbeat { grid-column:1; grid-row:auto; }
+  body.lyric-mode .stack { width:min(100%,440px); }
 }
 #library h3 { font-size:12px; margin:15px 0 7px; color:var(--muted); font-weight:600; }
+#equalizer { padding:13px; }
+#eqBands { display:grid; margin:12px 0; gap:8px; }
+.eq-band { display:grid; grid-template-columns:42px minmax(0,1fr) 42px; align-items:center; gap:6px; }
+.eq-band label,.eq-band output,#eqScope { font-size:11px; color:var(--muted); }
+.eq-band output { text-align:right; font-variant-numeric:tabular-nums; }
+.eq-band input { margin:0; }
+#eqOpenFile { width:100%; font-size:12px; }
+#eqScope { margin:8px 0 0; line-height:1.4; }
 .library-form { display:flex; gap:5px; margin-top:11px; }
 .library-form input {
   width:0; min-width:0; flex:1; padding:6px; color:var(--text);
   border:1px solid var(--line); background:#211b2a; border-radius:6px;
 }
 .library-form button,.link-list button { font-size:11px; padding:4px 6px; }
-#queueMessage { color:#ffc9c4; font-size:11px; }
+#queueMessage { color:var(--muted); font-size:11px; overflow-wrap:anywhere; }
 #queueMessage:empty { display:none; }
 .link-list { margin:0; padding:0; list-style:none; min-width:0; }
 .link-list li { display:flex; gap:4px; align-items:center; padding:4px 0; }
@@ -69,6 +77,9 @@ body.lyric-mode .actions,body.lyric-mode .heartbeat { grid-column:2; }
 .link-list button:hover { background:#392d46; }
 .link-list .link-title { flex:1; overflow:hidden; text-overflow:ellipsis; text-align:left; }
 .link-list .empty { color:var(--muted); font-size:11px; }
+#queueSearchResults li { justify-content:space-between; border-bottom:1px solid var(--line); }
+.queue-match { min-width:0; font-size:12px; overflow-wrap:anywhere; }
+.queue-match small { display:block; margin-top:2px; color:var(--muted); }
 
 .lyric-sync { display:inline-flex; align-items:center; gap:5px; }
 .lyric-sync output { min-width:38px; text-align:center; font-size:11px; color:var(--muted); font-variant-numeric:tabular-nums; }

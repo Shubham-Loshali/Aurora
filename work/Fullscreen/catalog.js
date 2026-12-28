@@ -7,19 +7,26 @@ function cancelSongSearch() {
   searchRequest = null;
   byId('searchButton').textContent = 'Play';
 }
-function catalogRuns(field) { return field?.runs || []; }
-function catalogText(field) { return field?.simpleText || catalogRuns(field).map(run=>run.text).join(''); }
+function catalogRuns(field) {
+  return Array.isArray(field?.runs) ? field.runs.filter(run=>typeof run?.text === 'string') : [];
+}
+function catalogText(field) {
+  return typeof field?.simpleText === 'string' ? field.simpleText : catalogRuns(field).map(run=>run.text).join('');
+}
 
-function readSearchRows(body, kind) {
-  const sections = body?.contents?.tabbedSearchResultsRenderer?.tabs?.[0]?.tabRenderer?.content?.sectionListRenderer?.contents || [];
+function readSearchRows(body, kind, limit = 6) {
+  const sections = body?.contents?.tabbedSearchResultsRenderer?.tabs?.[0]?.tabRenderer?.content?.sectionListRenderer?.contents;
+  if (!Array.isArray(sections)) return [];
   const seen = new Set();
   const tracks = [];
   for (const section of sections) {
-    for (const item of section.musicShelfRenderer?.contents || []) {
-      const row = item.musicResponsiveListItemRenderer;
+    const items = section?.musicShelfRenderer?.contents;
+    if (!Array.isArray(items)) continue;
+    for (const item of items) {
+      const row = item?.musicResponsiveListItemRenderer;
       const id = row?.playlistItemData?.videoId;
-      if (!/^[\w-]{11}$/.test(id || '') || seen.has(id)) continue;
-      const [title, metadata] = (row.flexColumns || []).map(column=>column.musicResponsiveListItemFlexColumnRenderer?.text);
+      if (typeof id !== 'string' || !/^[\w-]{11}$/.test(id) || seen.has(id) || !Array.isArray(row.flexColumns)) continue;
+      const [title, metadata] = row.flexColumns.map(column=>column?.musicResponsiveListItemFlexColumnRenderer?.text);
       const name = catalogText(title);
       if (!name) continue;
       const details = catalogRuns(metadata).map(run=>run.text).join('').split(' • ');
@@ -32,38 +39,69 @@ function readSearchRows(body, kind) {
       seen.add(id);
       tracks.push({id, start:0, lookupTitle:name, lookupArtist:artist, album, kind,
         seconds:duration ? duration.split(':').reduce((sum,part)=>sum*60+Number(part),0) : 0});
-      if (tracks.length === 6) return tracks;
+      if (tracks.length === limit) return tracks;
     }
   }
   return tracks;
 }
 
-async function searchCatalog(query, kind, signal) {
-  const response = await fetch('/catalog/search?' + new URLSearchParams({q:query,kind}), {signal});
+async function searchCatalog(query, kind, signal, {resolveDurations = true} = {}) {
+  const url = '/catalog/search?' + new URLSearchParams({q:query,kind});
+  let response = await fetch(url, {signal});
+  if (response.status === 503 && !signal.aborted) {
+    await new Promise(resolve=>setTimeout(resolve, 500));
+    response = await fetch(url, {signal});
+  }
   if (!response.ok) throw new Error('Search unavailable');
   const rows = readSearchRows(await response.json(), kind);
+  if (!resolveDurations) return rows;
   await Promise.all(rows.filter(row=>!row.seconds).map(async row=>{
     try {
       const response = await fetch('/catalog/video?' + new URLSearchParams({id:row.id}), {signal});
       if (!response.ok) return;
       const meta = await response.json();
-      row.seconds = Number(meta.seconds) || 0;
-      if (kind==='video' && meta.title) row.videoTitle = meta.title;
+      const duration = Number(meta?.seconds);
+      if (Number.isFinite(duration) && duration > 0) row.seconds = duration;
+      if (kind==='video' && typeof meta?.title === 'string') row.videoTitle = meta.title;
     } catch { /* Keep the playable result when duration metadata cannot be loaded. */ }
   }));
   return rows;
+}
+
+async function relatedSongs(seed, signal) {
+  const hint = videoTitleParts(seed.title || '', seed.artist || '')[0];
+  const artist = (seed.lookupArtist || hint.artist || '').split(/\s+&\s+|[,;]/)[0].trim();
+  const credit = normalizedSongText(artist);
+  if (!credit) return [];
+  const params = new URLSearchParams({q:artist.slice(0,160), kind:'song'});
+  const response = await fetch('/catalog/search?' + params, {signal});
+  if (!response.ok) throw new Error('Music search unavailable');
+  const rows = readSearchRows(await response.json(), 'song', 50);
+  const played = [seed, ...recent, ...queue];
+  const ids = new Set(played.flatMap(track => [track.id, track.fallback?.id]));
+  const titles = new Set(played.map(track => normalizedSongText(track.lookupTitle ||
+    videoTitleParts(track.title || '', track.artist || '')[0].title)));
+  return rows.filter(track => !ids.has(track.id) && !titles.has(normalizedSongText(track.lookupTitle)) &&
+    (' ' + normalizedSongText(track.lookupArtist) + ' ').includes(' ' + credit + ' ')).slice(0,15);
 }
 function rankedSearchTracks(query, rows, preferredKind) {
   const wanted = normalizedSongText(query);
   if (!wanted) return [];
   const words = wanted.split(' ');
+  const compactQuery = words.join('');
   const seen = new Set();
   return rows.map((track, index)=>{
     const title = normalizedSongText(track.lookupTitle);
     const artist = normalizedSongText(track.lookupArtist);
     const terms = new Set((title + ' ' + artist + ' ' + normalizedSongText(track.album || '')).split(' '));
+    // Catalog titles sometimes split a compound word, e.g. "Down Hearted".
+    const titleWords = title.split(' ');
+    for (let i=1; i<titleWords.length; i++) terms.add(titleWords[i-1] + titleWords[i]);
     if (!track.seconds || !words.every(word=>terms.has(word))) return null;
-    const titleMatch = wanted === title ? 40 : (' ' + wanted + ' ').includes(' ' + title + ' ') ? 30 : title.startsWith(wanted + ' ') ? 21 : 0;
+    const compactTitle = titleWords.join('');
+    const titleMatch = compactQuery === compactTitle ? 40 :
+      (' ' + wanted + ' ').includes(' ' + title + ' ') || (compactTitle.length >= 6 && compactQuery.includes(compactTitle)) ? 30 :
+      title.startsWith(wanted + ' ') ? 21 : 0;
     const preference = track.kind === preferredKind ? 17 : 0;
     const alternate = /\b(?:remix|cover|nightcore|slowed|live|karaoke|instrumental)\b/.test(title) &&
       !/\b(?:remix|cover|nightcore|slowed|live|karaoke|instrumental)\b/.test(wanted);
@@ -138,11 +176,11 @@ async function videoWithLyrics(audio, lyrics, rows, signal) {
 }
 
 async function searchSongs(value) {
+  cancelSongSearch();
   const original = value.trim().slice(0,160);
   const wantsVideo = /\b(?:official\s+(?:music\s+)?video|music video|lyric(?:al)? video)\s*$/i.test(original);
   const query = wantsVideo ? original.replace(/\s*\b(?:official\s+(?:music\s+)?video|music video|lyric(?:al)? video)\s*$/i,'').trim() : original;
   if (!query) { note.textContent = 'Enter a song name or artist.'; return; }
-  cancelSongSearch();
   const request = new AbortController();
   searchRequest = request;
   note.textContent = 'Finding a version with synced lyrics…';

@@ -9,7 +9,7 @@ const lighting = (() => {
     violet:['#584df7','#6341fa','#b447fa','#f653f0'],
     ember:['#ffae21','#ff6619','#fc304f','#fa277f']
   };
-  const state = {level:0, playing:false, preview:false, heartbeat:null, setHeartbeat, sceneColors:null, start, stop, options, defaults, colors, manualColors, palettes};
+  const state = {level:0, bass:0, playing:false, preview:false, heartbeat:null, setHeartbeat, heartbeatPulse, sceneColors:null, start, stop, options, defaults, colors, manualColors, palettes};
   function manualColors() {
     const custom=[options.first,options.first,options.second,options.second];
     return options.palette==='single' ? Array(4).fill(options.first) : palettes[options.palette] || custom;
@@ -86,24 +86,36 @@ const lighting = (() => {
     } catch { gl=null; }
   }
   function strip(x,y,w,h) { gl.scissor(x,y,w,h); gl.drawArrays(gl.TRIANGLES,0,3); }
-  function setHeartbeat(phase,period) {
-    state.heartbeat = Number.isFinite(phase) && period > 0 ? {phase,period,received:performance.now()} : null;
+  function setHeartbeat(phase,period,hits) {
+    state.heartbeat = Number.isFinite(phase) && period > 0 ? {phase,period,hits,received:performance.now()} : null;
+  }
+  function heartbeatPulse(now) {
+    const idle=state.heartbeat;
+    if(!idle)return 0;
+    const phaseSeconds=(idle.phase + Math.max(0,now-idle.received)/1000)%idle.period;
+    return idle.hits.reduce((pulse,[onset,strength])=>{
+      const age=(phaseSeconds-onset+idle.period)%idle.period;
+      return Math.max(pulse,strength*Math.exp(-age/.086));
+    },0);
   }
   function draw(now) {
+    if (!stage.clientWidth) {
+      frame=requestAnimationFrame(draw);
+      return;
+    }
     const dt=previous ? Math.min(.08,(now-previous)/1000) : 0;
     previous=now;
-    const idle=state.heartbeat;
+    const idle=state.playing ? null : state.heartbeat;
     const running=state.preview || state.playing || !!idle;
     const pulsing=idle && options.motion!=='still';
-    const phaseSeconds=pulsing ? (idle.phase + Math.max(0,now-idle.received)/1000) % idle.period : 0;
-    const heartbeatPulse=pulsing ? Math.exp(-phaseSeconds/.086) : 0;
-    const target=idle ? heartbeatPulse :
+    const target=idle ? (pulsing ? heartbeatPulse(now) : 0) :
       running && options.motion==='music' ? (state.playing ? state.level : Math.pow(1-(now%530)/530,5)*.72) : 0;
     energy+=(target-energy)*(-Math.expm1(-dt/(target > energy ? .012 : .045)));
     opacity+=((running?1:0)-opacity)*(-Math.expm1(-dt/(running ? .24 : .43)));
     if (!reduced.matches && options.motion!=='still') phase+=dt*(.67+.48*energy);
     const baseline=reduced.matches ? .66 : .32;
-    const pulseBrightness=pulsing ? baseline+(1-baseline)*energy : 1;
+    const pulseBrightness=pulsing || (state.playing && options.motion==='music') ?
+      baseline+(1-baseline)*energy : 1;
     const light=options.enabled ? opacity*options.brightness/100*pulseBrightness : 0;
     const scale=Math.max(.65,Math.min(1.7,stage.clientHeight/714));
     const band=(options.thickness*.55+options.spread*.73+18)*scale;
@@ -139,7 +151,7 @@ const lighting = (() => {
   function start() { stop(); if (!program) setup(); frame=requestAnimationFrame(draw); }
   function stop() {
     cancelAnimationFrame(frame); frame=0; previous=0; energy=0; opacity=0;
-    state.level=0; state.playing=false; fallback.style.opacity=0;
+    state.level=0; state.bass=0; state.playing=false; fallback.style.opacity=0;
   }
   canvas.addEventListener('webglcontextlost',e=>e.preventDefault());
   canvas.addEventListener('webglcontextrestored',setup);

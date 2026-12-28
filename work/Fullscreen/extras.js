@@ -21,11 +21,111 @@ function storedJson(key, fallback) {
 function storedLinks(key) {
   const entries = storedJson(key, []);
   if (!Array.isArray(entries)) return [];
-  return entries.filter(entry => entry && /^[A-Za-z0-9_-]{11}$/.test(entry.id) &&
-    Number.isFinite(entry.start) && entry.start >= 0).slice(0,40);
+  return entries.filter(entry => typeof entry?.id === 'string' && /^[A-Za-z0-9_-]{11}$/.test(entry.id) &&
+    Number.isFinite(entry.start) && entry.start >= 0 &&
+    ['title','artist','lookupTitle','lookupArtist','videoTitle','album'].every(key =>
+      entry[key] == null || typeof entry[key] === 'string')).slice(0,40);
 }
 const queue = storedLinks('upNext');
 const recent = storedLinks('recentLinks');
+const relatedPlay = byId('relatedPlay');
+relatedPlay.checked = load('relatedAutoplay') !== 'off';
+let relatedRequest = null, relatedTracks = [], relatedStatus = '', waitingForNext = null;
+let relatedLoading = false;
+
+function resetRelated(keepList = false) {
+  relatedRequest?.abort();
+  relatedRequest = null;
+  relatedLoading = false;
+  if (!keepList) relatedTracks = [];
+  renderRelated();
+  relatedStatus = '';
+  waitingForNext = null;
+}
+function renderRelated() {
+  const list = byId('relatedList');
+  list.replaceChildren();
+  for (const track of relatedTracks) {
+    const row = document.createElement('li');
+    const label = linkLabel(track);
+    const add = linkButton(label, 'Add ' + label + ' to queue', () => {
+      if (enqueue(track)) {
+        (list.querySelector('button') || byId('queueItems').querySelector('.link-title'))?.focus();
+      }
+    });
+    add.className = 'related-add';
+    const icon = document.createElement('span');
+    icon.textContent = '+';
+    icon.setAttribute('aria-hidden', 'true');
+    add.prepend(icon);
+    row.append(add);
+    list.append(row);
+  }
+}
+function refreshRelated() {
+  const hint = byId('relatedHint');
+  if ((!relatedPlay.checked && waitingForNext !== 'skip') || !currentVideo || companionView) {
+    resetRelated();
+    hint.textContent = relatedPlay.checked ? 'After your queue, play another song by the current artist.' : 'Playback stops when your queue ends.';
+    return;
+  }
+  hint.textContent = relatedTracks.length ? 'Click a suggestion to add it to Up Next.' :
+    relatedStatus || 'Waiting for track information…';
+  if (relatedTracks.length || relatedRequest || !(currentVideo.lookupArtist || currentVideo.artist)) return;
+  const request = new AbortController();
+  relatedRequest = request;
+  relatedLoading = true;
+  hint.textContent = relatedStatus = 'Finding a related song…';
+  relatedSongs(currentVideo, request.signal).then(tracks => {
+    if (relatedRequest !== request) return;
+    relatedTracks = tracks.filter(track => !queue.some(entry => entry.id === track.id));
+    renderRelated();
+    relatedStatus = relatedTracks.length ? '' : 'No new song found for this artist.';
+  }, () => {
+    if (relatedRequest === request) relatedStatus = 'Related songs could not load.';
+  }).finally(() => {
+    if (relatedRequest !== request) return;
+    relatedLoading = false;
+    refreshRelated();
+    if (waitingForNext) advanceTrack(waitingForNext);
+  });
+}
+function advanceTrack(reason) {
+  if (playFromQueue()) return;
+  if (relatedTracks.length) {
+    startVideo(relatedTracks.shift(), true, false, true);
+    return;
+  }
+  if (relatedLoading) {
+    waitingForNext = reason;
+    if (reason === 'skip') note.textContent = 'Finding the next song…';
+    return;
+  }
+  waitingForNext = null;
+  if (reason === 'skip') {
+    const alternate = recent.find(track => track.id !== currentVideo.id);
+    if (alternate) startVideo(alternate);
+    else note.textContent = relatedStatus || 'Add another song to the queue to skip.';
+    return;
+  }
+  home(relatedStatus);
+}
+function nextTrack() {
+  if (queue.length) { playFromQueue(); return; }
+  if (!currentVideo) return;
+  if (relatedRequest && !relatedLoading && !relatedTracks.length) resetRelated();
+  waitingForNext = 'skip';
+  refreshRelated();
+  advanceTrack('skip');
+}
+function finishTrack() {
+  advanceTrack(waitingForNext === 'skip' ? 'skip' : 'ended');
+}
+relatedPlay.onchange = () => {
+  save('relatedAutoplay', relatedPlay.checked ? 'on' : 'off');
+  if (waitingForNext === 'ended' && !relatedPlay.checked) home();
+  refreshRelated();
+};
 const cachedLyrics = storedJson('timedLyrics', {});
 const lyricFiles = cachedLyrics && typeof cachedLyrics === 'object' && !Array.isArray(cachedLyrics) ? cachedLyrics : {};
 
@@ -42,14 +142,16 @@ heartbeatVolume.value = load('heartbeatVolume') ?? '100';
 heartbeatVolume.oninput = () => updateHeartbeatVolume(false);
 heartbeatVolume.onchange = () => updateHeartbeatVolume(true);
 updateHeartbeatVolume(true);
+sendIdleBeatStyle();
 sendHeartbeatPreference();
 
 function syncPanelLayout() {
-  document.body.classList.toggle('panel', !sidebar.hidden || !library.hidden);
+  document.body.classList.toggle('panel', !sidebar.hidden || !library.hidden || !equalizerPanel.hidden);
 }
 function showLibrary(show) {
-  if(show && !byId('effects').hidden)byId('fxMusic').click();
+  if (show && !byId('effects').hidden) byId('fxMusic').click();
   if (show && !sidebar.hidden) showSidebar(false);
+  if (show && !equalizerPanel.hidden) showEqualizer(false);
   library.hidden = !show;
   byId('libraryButton').setAttribute('aria-expanded', String(show));
   syncPanelLayout();
@@ -64,7 +166,7 @@ byId('closeLibrary').onclick = () => {
 };
 
 function linkLabel(entry) {
-  return entry.title || 'YouTube · ' + entry.id;
+  return entry.lookupTitle || entry.title || 'YouTube · ' + entry.id;
 }
 function linkButton(label, tooltip, action) {
   const button = document.createElement('button');
@@ -92,6 +194,11 @@ function renderLinks(listId, entries, upcoming) {
       else startVideo(entry);
     });
     play.className = 'link-title';
+    if (entry.lookupArtist || entry.artist) {
+      const credit = document.createElement('small');
+      credit.textContent = entry.lookupArtist || entry.artist;
+      play.append(credit);
+    }
     const action = upcoming ? linkButton('×', 'Remove ' + label, () => {
       queue.splice(index, 1);
       storeQueue();
@@ -103,13 +210,22 @@ function renderLinks(listId, entries, upcoming) {
 function storeQueue() {
   save('upNext', JSON.stringify(queue));
   renderLinks('queueItems', queue, true);
+  byId('queueCount').textContent = queue.length;
+  refreshRelated();
 }
 function enqueue(entry) {
   if (queue.length >= 40) {
     byId('queueMessage').textContent = 'Queue is full.';
     return false;
   }
+  relatedTracks = relatedTracks.filter(track => track.id !== entry.id);
+  renderRelated();
   queue.push(entry);
+  if (waitingForNext) {
+    playFromQueue();
+    byId('queueMessage').textContent = '';
+    return true;
+  }
   storeQueue();
   byId('queueMessage').textContent = '';
   return true;
@@ -122,17 +238,21 @@ function playFromQueue(index = 0) {
   return true;
 }
 function previousTrack() {
-  if (past.length === 0) {
-    seekBy(-Infinity);
+  if (!currentVideo) return;
+  while (past.length && past[past.length - 1].id === currentVideo.id) past.pop();
+  const previous = past.pop() || recent.find(track => track.id !== currentVideo.id);
+  if (!previous) {
+    nextTrack();
     return;
   }
-  const previous = past.pop();
   if (currentVideo && queue.length < 40) {
     queue.unshift(currentVideo);
     storeQueue();
   }
   startVideo(previous, false);
 }
+byId('previousTrack').onclick = previousTrack;
+byId('nextTrack').onclick = nextTrack;
 function rememberCurrent() {
   if (!currentVideo) return;
   past.push(currentVideo);
@@ -143,6 +263,7 @@ function recordRecent(details) {
   const entry = {...currentVideo, title:(currentVideo.lookupTitle || details.title).slice(0,250),
     artist:(currentVideo.lookupArtist || details.author || '').slice(0,150)};
   currentVideo = entry;
+  refreshRelated();
   if (recent[0]?.id === entry.id && recent[0].start === entry.start && recent[0].title === entry.title) return;
   const previous = recent.findIndex(item => item.id === entry.id);
   if (previous >= 0) recent.splice(previous, 1);
@@ -151,17 +272,77 @@ function recordRecent(details) {
   save('recentLinks', JSON.stringify(recent));
   renderLinks('recentItems', recent, false);
 }
-byId('queueForm').onsubmit = event => {
+const queueInput = byId('queueLink'), queueSubmit = byId('queueSubmit');
+const queueMessage = byId('queueMessage'), queueSearchResults = byId('queueSearchResults');
+let queueSearchRequest;
+
+function resetQueueSearch() {
+  queueSearchRequest?.abort();
+  queueSearchRequest = null;
+  queueSearchResults.replaceChildren();
+  queueSearchResults.hidden = true;
+  queueMessage.textContent = '';
+}
+function renderQueueMatches(tracks) {
+  for (const track of tracks) {
+    const item = document.createElement('li');
+    const label = document.createElement('span');
+    label.className = 'queue-match';
+    label.textContent = track.lookupTitle;
+    if (track.lookupArtist) {
+      const artist = document.createElement('small');
+      artist.textContent = track.lookupArtist;
+      label.append(artist);
+    }
+    const credit = track.lookupArtist ? ' by ' + track.lookupArtist : '';
+    const add = linkButton('Add', 'Add ' + track.lookupTitle + credit + ' to queue', () => {
+      if (enqueue(track)) queueMessage.textContent = 'Added ' + track.lookupTitle + '.';
+    });
+    item.append(label, add);
+    queueSearchResults.append(item);
+  }
+  queueSearchResults.hidden = !tracks.length;
+  queueMessage.textContent = tracks.length ? 'Search results' : 'No songs found. Try the title with the artist name.';
+}
+queueInput.oninput = () => {
+  resetQueueSearch();
+  queueSubmit.textContent = parseLink(queueInput.value) ? 'Add' : 'Search';
+};
+byId('queueForm').onsubmit = async event => {
   event.preventDefault();
-  const link = byId('queueLink');
-  const entry = parseLink(link.value);
-  if (!entry) {
-    byId('queueMessage').textContent = 'Paste a link to a specific YouTube video.';
+  resetQueueSearch();
+  const query = queueInput.value.trim();
+  const entry = parseLink(query);
+  if (entry) {
+    if (enqueue(entry)) {
+      queueInput.value = '';
+      queueSubmit.textContent = 'Search';
+    }
     return;
   }
-  if (enqueue(entry)) link.value = '';
+  if (!query || /^(?:https?:\/\/|www\.)/i.test(query)) {
+    queueMessage.textContent = 'Enter a song name or a link to a specific YouTube video.';
+    return;
+  }
+
+  const request = new AbortController();
+  queueSearchRequest = request;
+  queueMessage.textContent = 'Searching…';
+  const options = {resolveDurations:false};
+  try {
+    let tracks = await searchCatalog(query.slice(0,160), 'song', request.signal, options);
+    if (queueSearchRequest !== request) return;
+    if (!tracks.length) tracks = await searchCatalog(query.slice(0,160), 'video', request.signal, options);
+    if (queueSearchRequest === request) renderQueueMatches(tracks);
+  } catch {
+    if (queueSearchRequest === request) queueMessage.textContent = 'Couldn’t search songs. Try again.';
+  } finally {
+    if (queueSearchRequest === request) queueSearchRequest = null;
+  }
 };
 renderLinks('queueItems', queue, true);
+byId('queueCount').textContent = queue.length;
+refreshRelated();
 renderLinks('recentItems', recent, false);
 
 function parseLrc(source) {
@@ -257,6 +438,7 @@ function renderLyrics(position) {
 }
 function syncLyricView() {
   lyricStage.hidden = !active || !lyricsMode;
+  document.querySelector('.view-switch').hidden = localPlayback;
   document.body.classList.toggle('lyric-mode', !lyricStage.hidden);
   byId('videoMode').setAttribute('aria-pressed', String(!lyricsMode));
   byId('lyricsMode').setAttribute('aria-pressed', String(lyricsMode));
@@ -328,4 +510,4 @@ starsEnabled.onchange = () => {
   publishSceneDisplay();
 };
 updateStars();
-showSidebar(!companionView && load('lightingPanel') === 'open');
+showSidebar(!companionView);

@@ -57,14 +57,16 @@ namespace Prism
     internal sealed class DesktopGlow : IDisposable
     {
         private readonly AudioLoopback playerAudio;
+        private readonly IdleHeartbeat heartbeat;
         private readonly int applicationProcessId;
         private readonly AudioLoopback outsideAudio=new AudioLoopback(true);
-        private readonly Func<string> coveredScreen;
         private readonly DispatcherTimer timer=new DispatcherTimer(DispatcherPriority.Background);
         private readonly Dictionary<string,GlowWindow> windows=new Dictionary<string,GlowWindow>();
         private Forms.Screen[] monitors=new Forms.Screen[0];
         private Color[] colors;
         private bool enabled;
+        private bool preview;
+        private bool studioActive;
         private bool playerOwns;
         private string motion="music";
         private int thickness,spread,brightness;
@@ -77,19 +79,17 @@ namespace Prism
             playerOwns=value; audible=0; energy=body=0; 
         } }
         internal int VisibleWindows { get { int count=0; foreach(var w in windows.Values) if(w.IsVisible) count++; return count; } }
-        private bool studioActive;
-        internal bool StudioActive {
-            set {
-                studioActive=value;
-                outsideAudio.TargetProcess=(enabled || studioActive) ? applicationProcessId : 0;
-            }
-        }
+        internal bool StudioActive { set {
+            studioActive=value;
+            outsideAudio.CaptureWaveform=value;
+            outsideAudio.TargetProcess=(enabled || studioActive) ? applicationProcessId : 0;
+        } }
         internal AudioActivity SystemActivity { get { return outsideAudio.Activity; } }
         internal bool SystemConnected { get { return outsideAudio.Connected; } }
         internal double Energy { get { return energy; } }
-        internal DesktopGlow(AudioLoopback own,Func<string> covered)
+        internal DesktopGlow(AudioLoopback own,IdleHeartbeat idleHeartbeat)
         {
-            playerAudio=own; coveredScreen=covered;
+            playerAudio=own; heartbeat=idleHeartbeat;
             using(var process=Process.GetCurrentProcess()) applicationProcessId=process.Id;
             timer.Interval=Idle; timer.Tick+=delegate { if (!rendering || Stopwatch.GetTimestamp()-updated > Stopwatch.Frequency*.08) Tick(); };
         }
@@ -98,7 +98,7 @@ namespace Prism
         {
             string[] fields=data.Split('|');
             int size,soft,light;
-            if(fields.Length!=9 || !Int32.TryParse(fields[1],out size) || !Int32.TryParse(fields[2],out soft) ||
+            if(fields.Length!=10 || !Int32.TryParse(fields[1],out size) || !Int32.TryParse(fields[2],out soft) ||
                 !Int32.TryParse(fields[3],out light)) return;
             var next=new Color[4];
             for(int i=0;i<4;i++) {
@@ -109,6 +109,7 @@ namespace Prism
             colors=next; thickness=Math.Max(4,Math.Min(60,size)); spread=Math.Max(0,Math.Min(100,soft));
             brightness=Math.Max(0,Math.Min(100,light)); motion=fields[4];
             enabled=fields[0]=="1" && brightness>0;
+            preview=fields[9]=="1";
             if(enabled) {
                 outsideAudio.TargetProcess=applicationProcessId;
                 if(!timer.IsEnabled) { updated=Stopwatch.GetTimestamp(); timer.Start(); }
@@ -138,13 +139,16 @@ namespace Prism
             double age=(now-sample.Time)/(double)Stopwatch.Frequency;
             bool fresh=source.Connected && age<.18;
             if(fresh && sample.Level>=.0015) audible=now;
-            bool lit=playerOwns || (audible>0 && now-audible<Stopwatch.Frequency*.30);
+            bool externalAudible=audible>0 && now-audible<Stopwatch.Frequency*.30;
+            bool idleBeat=!playerOwns && !externalAudible && heartbeat.IsPlaying;
+            bool lit=preview || playerOwns || externalAudible || idleBeat;
             // Bass and level sustain a quiet wash between onsets; use a much quicker
             // attack for the separate transient so a kick visibly pushes the rim inwards.
             bool reactive=fresh && motion=="music";
             double sustain=reactive ? Math.Min(1,Math.Sqrt(sample.Bass*2.4+sample.Level*.8)) : 0;
             body+=(sustain-body)*(1-Math.Exp(-dt/(sustain>body?.070:.20)));
             double target=reactive ? Math.Min(1,sample.Beat*Math.Exp(-age/.14)) : 0;
+            if (idleBeat && motion!="still") target=heartbeat.LightPulse;
             energy+=(target-energy)*(1-Math.Exp(-dt/(target>energy?.014:.085)));
             opacity+=((lit?1:0)-opacity)*(1-Math.Exp(-dt/(lit?.10:.19)));
             if(opacity<.012 && !lit) { HideAll(); Animate(false); return; }
@@ -157,11 +161,9 @@ namespace Prism
                 foreach(var m in monitors) missing.Remove(m.DeviceName);
                 foreach(string key in missing) { windows[key].Close(); windows.Remove(key); }
             }
-            string covered=coveredScreen();
             foreach(var m in monitors) {
                 GlowWindow window;
                 windows.TryGetValue(m.DeviceName,out window);
-                if(m.DeviceName==covered) { if(window!=null && window.IsVisible) window.Hide(); continue; }
                 if(window==null) { window=new GlowWindow(); windows.Add(m.DeviceName,window); }
                 if(!window.IsVisible) { window.Show(); window.Position(m.Bounds); }
                 else if(refresh) window.Position(m.Bounds);

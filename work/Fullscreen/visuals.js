@@ -35,7 +35,7 @@ function spiralDisk() {
 // Store the recent level envelope for the playing track only, never for previews.
 const waveHistory=new Float32Array(96);
 let waveTrack=null;
-function drawStudioField(ctx,w,h,colors,mode,beat,energy,t=engine.sky*motionScale()) {
+function drawStudioField(ctx,w,h,colors,mode,beat,energy,t=engine.sky*motionScale(),waveform=null) {
   ctx.save();
   ctx.globalCompositeOperation='lighter';
   const pulse=Math.min(1,beat*.65+energy*.8);
@@ -59,7 +59,8 @@ function drawStudioField(ctx,w,h,colors,mode,beat,energy,t=engine.sky*motionScal
         const u=x/w, a=6.28*u, envelope=.26+.74*Math.sin(Math.PI*u)**2;
         const wave=Math.sin(a*1.36+t*.82-z*3.5)+.65*Math.sin(a*2.7-t*.91+z*2.7)+.28*Math.cos(a*4.1+z*2+t*.64);
         const sample=Math.abs(u-.5)*188, n=Math.floor(sample);
-        const level=live ? waveHistory[n]+(waveHistory[n+1]-waveHistory[n])*(sample-n) : 0;
+        const level=live ? waveHistory[n]+(waveHistory[n+1]-waveHistory[n])*(sample-n) :
+          (waveform?.[Math.round(Math.min(1,u)*2047)] ?? 0);
         ctx.lineTo(x,h*(.51+envelope*(.16+.045*pulse+.065*level)*wave+(z-.5)*.16));
       }
       ctx.lineWidth=k%13===0 ? 1.4 : .7;
@@ -76,7 +77,7 @@ function drawStudioField(ctx,w,h,colors,mode,beat,energy,t=engine.sky*motionScal
       ctx.strokeStyle=i%3 ? '#8acaff' : '#ffbdd1';
       ctx.globalAlpha=.09+.4*c+.2*pulse;
       ctx.lineWidth=.6+c;
-      const len=2+speed*64;
+      const len=2+speed*(64+60*pulse);
       ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+1,y-len);ctx.stroke();
       ctx.fillStyle='#e1f6ff';
       ctx.beginPath();ctx.ellipse(x,y,.7+c,1+2*c,0,0,Math.PI*2);ctx.fill();

@@ -1,4 +1,4 @@
-Aurora 5.6
+Aurora 5.7.0
 
 Enter a song or artist and press Play. Aurora finds a matching recording
 with available lyrics and starts it automatically. The search box also
@@ -19,14 +19,45 @@ Move the pointer or press a key to show the controls again.
 Aurora remembers the scene and color choice per video. Set Colors to Lighting
 panel to use your manually chosen gradient and color wheels.
 
-Lyrics display opens a synced, silent companion window. Aurora places it on
-another connected monitor when available, or opens a movable preview. Video
-back in the main window continues normally. Click Close display to close it.
+Lyrics display opens a synced, silent fullscreen view. Aurora uses another
+connected monitor when available, or the current monitor otherwise.
+The selected effect runs behind the lyrics. Press Escape to close the
+display immediately, or F11 to switch between fullscreen and windowed mode.
 
 Use the controls below the video to play, seek and adjust volume. Lighting,
 Queue and Fullscreen are grouped at the top right. Use F2 for Lighting and
 F11 for fullscreen or windowed playback. Queue holds Up Next and Recent links.
 Video mode uses a larger frame that scales with the window.
+
+Lighting opens at startup. Desktop edge glow changes the monitor edges
+even when Aurora is fullscreen or minimized. Turn on Preview lighting
+to see changes without audio. The Desktop glow switch in Effects controls
+the same overlay.
+
+Open Effects during playback or from the home screen to choose among 26
+presets. Auto Sync follows the song in Aurora or audio from other apps
+on the home screen. Turn it off in Controls for steady animation. Pause
+freezes the effect while the song continues. Use F11 for immersive mode
+and Escape to return.
+
+Select an effect and close the panel with ×. The effect keeps running
+behind the home screen, Lyrics and Video. Choose Clear effect in Effects
+to remove it.
+
+In Queue, search by song title or artist and choose Add next to a result.
+You can also paste a YouTube link to add it directly.
+
+Close the main window with X to keep Aurora playing in the Windows system
+tray. Double-click the tray icon to reopen it, or right-click and choose
+Quit Aurora to exit.
+
+Use the Idle beat menu to choose Heartbeat, Soft Pulse, Lo-Fi, Night Drive,
+or Drift. The Waveform scene follows the bass in the playing track.
+
+Open EQ for seven adjustable frequency bands, preset curves, and a bypass
+switch. The equalizer applies to idle beats and audio selected with Open
+audio file. YouTube embeds use the audio controls exposed by their player.
+Set the EQ after opening a local file, then press Play to hear it.
 
 Requires Windows 11 x64 and Microsoft Edge WebView2 Runtime.
 Extract the whole Aurora folder before opening the application.

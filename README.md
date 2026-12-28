@@ -4,21 +4,21 @@ Aurora is a Windows desktop music player with synchronized lyrics, visual scenes
 
 ## Effects Studio
 
-Choose **Effects** next to Lighting and Queue in the top-right corner. The effects panel previews the selected effect behind the search box. Click **Effects** again or press **Esc** to close it. Play sound in another Windows app. Aurora reads output levels, bass and beats through Windows loopback, excluding Aurora itself. The green status dot indicates a connection. The meter shows incoming audio. No microphone is needed.
+Choose **Effects** during playback or from the home screen to browse 26 presets. Filter by Ambient or Audio reactive, then adjust intensity, bass response, speed, colour, and particle density where available. Aurora saves these settings per effect.
 
-Browse 26 effects in the right panel. Filter by Ambient or Audio reactive and click a preview to switch. Aurora saves intensity, bass response, speed, colour and supported particle settings per effect. The pause button freezes the preview. Edge lighting controls the window border and Desktop glow controls the monitor edges independently. Black hole and Rain layer animated details over artwork.
+**Auto Sync** is on by default. Effects follow Aurora's playback, or Windows audio from other apps on the home screen. Spectrum and Edge equalizer show frequency levels, and Oscilloscope traces the audio waveform. Turn Auto Sync off for steady animation. Pause freezes the effect while the song continues. Press **F11** for immersive mode, **F2** to toggle the tuning panel, or **Esc** to go back.
 
-Spectrum, Oscilloscope and Edge equalizer are stylized animations driven by audio levels, bass and beats. They do not measure individual frequencies or display raw samples.
-
-**F11** or the expand button toggles immersive mode. **Esc** restores the window. In immersive mode, controls fade after inactivity and reappear on pointer movement. **F2** toggles the tuning panel.
+Select an effect and close the panel with **×**. It keeps running behind the home screen, Lyrics and Video. Choose **Clear effect** in Effects to remove it.
 
 ## Run Aurora
 
-Open **dist/Aurora/Aurora.exe** with the WebView2 files beside it, or build Aurora from source using the instructions below. Requires Windows 11 x64 and the Microsoft Edge WebView2 Runtime.
+Download **Aurora-Windows-x64.zip** from [Releases](https://github.com/Shubham-Loshali/Aurora/releases) and extract the entire folder. Open **Aurora Auto Sync.exe** or **Aurora.exe** inside it. Aurora requires Windows 11 x64 and the Microsoft Edge WebView2 Runtime.
 
-Search by title or artist, or paste a YouTube link. Choose Video or Lyrics. The lyrics scenes are Classic, Kinetic, Director, Constellation, Artwork, Chat, and Ambient. Director switches between stacked type and a lyric path. Timed words follow the playhead, and untimed phrases appear together. **Lyrics display** opens a separate synced window. **F2** opens Lighting, and **F11** switches between fullscreen and windowed playback.
+To build from source, run `powershell -ExecutionPolicy Bypass -File work/Fullscreen/Build.ps1` from the repository root. The executable and WebView2 libraries are written to `work/Fullscreen/build`.
 
-Under **Lighting**, **Desktop edge glow** extends the lighting to your Windows desktop while Aurora runs, including when minimized. It follows Aurora during playback and other Windows audio when Aurora pauses or stops. Other apps receive only click-through light around the edges of each monitor.
+Search by title or artist, or paste a YouTube link. Choose **Lyrics → Scene** to try Marquee (cover art and a moving neon border), Orbit (a floating lyric path), Echo (layered type), or Waveform (audio-reactive bars). Marquee is the default for tracks without a saved scene. Classic, Kinetic, Director, Constellation, Artwork, Chat, and Ambient are also available. **Lyrics display** opens a separate fullscreen window with the selected effect behind the lyrics. Press **Esc** to close that window. **F2** opens Lighting, and **F11** switches between fullscreen and windowed playback.
+
+Under **Lighting**, **Desktop edge glow** shows a click-through glow around each Windows display, including the main display when Aurora is fullscreen or minimized. The desktop glow follows Aurora during playback, then follows other Windows audio or the idle beat. Turn on **Preview lighting** to see color and brightness changes on the desktop in silence. The **Desktop glow** switch in Effects controls the same overlay.
 
 Playback and lyric lookup use online services. Aurora can match the audio of an alternate edit to a reference recording with timed lyrics. This fallback requires accessible audio from both recordings and reliable timing from a lyrics provider. Aurora saves timing maps locally for repeat plays.
 

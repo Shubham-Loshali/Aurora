@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Collections.Specialized;
@@ -63,6 +64,8 @@ namespace Prism
         internal readonly DesktopGlow DesktopLight;
         private readonly IdleHeartbeat heartbeat = new IdleHeartbeat();
         private readonly DispatcherTimer timer = new DispatcherTimer(DispatcherPriority.Input) { Interval = PlaybackInterval };
+        private readonly Forms.NotifyIcon trayIcon;
+        private readonly Forms.ContextMenuStrip trayMenu;
         private readonly string profile;
         internal bool Full { get; private set; }
         internal double Level { get; private set; }
@@ -71,7 +74,7 @@ namespace Prism
         internal WebView2 SceneWeb { get { return sceneDisplay == null ? null : sceneDisplay.Web; } }
         private CoreWebView2Environment webEnvironment;
         private SceneDisplay sceneDisplay;
-        private bool closed, playing, maximized, heartbeatEnabled;
+        private bool closed, exiting, playing, studio, studioPanel, maximized, heartbeatEnabled;
         private long lastPlayerAudio, lastHeartbeatLightSync;
         private bool heartbeatLightActive;
         private static readonly TimeSpan IdleLightInterval = TimeSpan.FromMilliseconds(160);
@@ -84,15 +87,7 @@ namespace Prism
         public PlayerWindow(string path)
         {
             profile=path;
-            DesktopLight=new DesktopGlow(audio,delegate {
-                var front=GetForegroundWindow();
-                if (front==handle && (Full || WindowState==WindowState.Maximized))
-                    return Forms.Screen.FromHandle(handle).DeviceName;
-                if (sceneDisplay!=null && (sceneDisplay.WindowStyle==WindowStyle.None || sceneDisplay.WindowState==WindowState.Maximized) &&
-                    front==new WindowInteropHelper(sceneDisplay).Handle)
-                    return Forms.Screen.FromHandle(front).DeviceName;
-                return null;
-            });
+            DesktopLight=new DesktopGlow(audio,heartbeat);
             Title="Aurora"; Width=Math.Min(1140,SystemParameters.WorkArea.Width);
             Height=Math.Min(750,SystemParameters.WorkArea.Height);MinWidth=660;MinHeight=445;
             WindowStartupLocation=WindowStartupLocation.CenterScreen;
@@ -100,25 +95,76 @@ namespace Prism
             Background=new SolidColorBrush(Color.FromRgb(8,11,19));
             Web.DefaultBackgroundColor=System.Drawing.Color.FromArgb(8,11,19);
             Content=Web;
+            trayMenu = new Forms.ContextMenuStrip();
+            trayMenu.Items.Add("Open Aurora", null, (sender, args) => RestoreFromTray());
+            trayMenu.Items.Add("Quit Aurora", null, (sender, args) => ExitPlayer());
+            trayIcon = new Forms.NotifyIcon {
+                Text = "Aurora",
+                Icon = System.Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location)
+                    ?? (System.Drawing.Icon)System.Drawing.SystemIcons.Application.Clone(),
+                ContextMenuStrip = trayMenu
+            };
+            trayIcon.MouseDoubleClick += (sender, args) => {
+                if (args.Button == Forms.MouseButtons.Left) RestoreFromTray();
+            };
             SourceInitialized+=delegate {
                 handle=new WindowInteropHelper(this).Handle;
                 StyleTitleBar(handle);
                 HwndSource.FromHwnd(handle).AddHook(HandleAppCommand);
             };
-            Loaded+=async delegate {
-                try { await Initialize(); }
-                catch (Exception e) {
-                    if (closed) return;
-                    MessageBox.Show(this,"Aurora could not open the player. "+e.Message,"Aurora");
-                    Close();
-                }
-            };
+            Loaded+=InitializeOnLoad;
             timer.Tick+=delegate { Tick(); };
             Closed+=delegate {
                 closed=true; transcription.Cancel(null); timer.Stop();
                 if (sceneDisplay != null) sceneDisplay.Close();
+                trayIcon.Visible=false;
+                trayIcon.Icon.Dispose();
+                trayIcon.Dispose();
+                trayMenu.Dispose();
                 DesktopLight.Dispose(); heartbeat.Dispose(); audio.Dispose(); Web.Dispose();
             };
+        }
+
+        private async void InitializeOnLoad(object sender, RoutedEventArgs args)
+        {
+            Loaded-=InitializeOnLoad;
+            try { await Initialize(); }
+            catch (Exception error)
+            {
+                if (closed) return;
+                RestoreFromTray();
+                MessageBox.Show(this,"Aurora could not open the player. "+error.Message,"Aurora");
+                ExitPlayer();
+            }
+        }
+
+        protected override void OnClosing(CancelEventArgs args)
+        {
+            base.OnClosing(args);
+            if (args.Cancel || exiting) return;
+            args.Cancel = true;
+            Dispatcher.BeginInvoke(new Action(() => {
+                if (closed || exiting || !IsVisible) return;
+                trayIcon.Visible = true;
+                if (sceneDisplay != null) sceneDisplay.Close();
+                Hide();
+            }));
+        }
+
+        internal void RestoreFromTray()
+        {
+            if (closed || exiting) return;
+            if (!IsVisible) Show();
+            if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+            trayIcon.Visible = false;
+            Activate();
+        }
+
+        internal void ExitPlayer()
+        {
+            if (closed || exiting) return;
+            exiting = true;
+            Close();
         }
 
         internal static void StyleTitleBar(IntPtr handle)
@@ -159,9 +205,14 @@ namespace Prism
                 if (e.Source!=Origin+"/") return;
                 string message=e.TryGetWebMessageAsString();
                 if (message=="fullscreen" || message=="windowed") SetPlaybackView(message=="fullscreen");
+                if (message=="viewFull" || message=="viewWindow") SetFull(message=="viewFull");
                 if (message=="home") EndPlayback();
-                if (message=="studioOn" || message=="studioOff") SetStudio(message=="studioOn");
-                if (studio && (message=="studioFull" || message=="studioWindow")) SetFull(message=="studioFull");
+                if (message=="studioOn" || message=="studioOff" || message=="studioBackground") {
+                    studioPanel=message=="studioOn";
+                    SetStudio(message!="studioOff");
+                    if (!playing) UpdateHeartbeat(Stopwatch.GetTimestamp());
+                }
+                if (studioPanel && (message=="studioFull" || message=="studioWindow")) SetFull(message=="studioFull");
                 if (message.StartsWith("desktopGlow:",StringComparison.Ordinal))
                     DesktopLight.Configure(message.Substring("desktopGlow:".Length));
                 if (message=="desktopPlayerOn" || message=="desktopPlayerOff")
@@ -179,6 +230,15 @@ namespace Prism
                     heartbeatEnabled = message=="heartbeatOn";
                     UpdateHeartbeat(Stopwatch.GetTimestamp(), true);
                 }
+                const string beatPatternPrefix = "idleBeatPattern:";
+                if (message.StartsWith(beatPatternPrefix, StringComparison.Ordinal) &&
+                    heartbeat.SetPattern(message.Substring(beatPatternPrefix.Length)))
+                    UpdateHeartbeat(Stopwatch.GetTimestamp(), true);
+                const string eqPrefix = "idleEqualizer:";
+                if (message.StartsWith(eqPrefix, StringComparison.Ordinal) &&
+                    message.Length <= eqPrefix.Length + 32 &&
+                    heartbeat.SetEqualizer(message.Substring(eqPrefix.Length)))
+                    UpdateHeartbeat(Stopwatch.GetTimestamp(), true);
                 int percent;
                 if (message.StartsWith("heartbeatVolume:", StringComparison.Ordinal) &&
                     Int32.TryParse(message.Substring("heartbeatVolume:".Length), out percent))
@@ -307,10 +367,10 @@ namespace Prism
             switch (path) {
                 case "/": case "/display": resource="Player.html"; type="text/html; charset=utf-8"; break;
                 case "/eclipse.png": resource="eclipse.png"; type="image/png"; break;
-                case "/effects.css": resource="effects.css"; type="text/css"; break;
-                case "/fields.js": resource="fields.js"; type="application/javascript"; break;
-                case "/effects.js": resource="effects.js"; type="application/javascript"; break;
                 case "/rain.png": resource="rain.png"; type="image/png"; break;
+                case "/effects.css": resource="effects.css"; type="text/css"; break;
+                case "/effects.js": resource="effects.js"; type="application/javascript"; break;
+                case "/fields.js": resource="fields.js"; type="application/javascript"; break;
                 case "/visuals.js": resource="visuals.js"; type="application/javascript"; break;
                 case "/glow.js": resource="glow.js"; type="application/javascript"; break;
                 case "/player.js": resource="player.js"; type="application/javascript"; break;
@@ -324,6 +384,7 @@ namespace Prism
                 case "/director.js": resource="director.js"; type="application/javascript"; break;
                 case "/scenes.js": resource="scenes.js"; type="application/javascript"; break;
                 case "/display.js": resource="display.js"; type="application/javascript"; break;
+                case "/equalizer.js": resource="equalizer.js"; type="application/javascript"; break;
                 case "/scenes.css": resource="scenes.css"; type="text/css"; break;
             }
             var artwork = ArtworkPath.Match(path);
@@ -399,11 +460,13 @@ namespace Prism
             var display = new SceneDisplay(second != null, webEnvironment, ServeUiResource) { Owner=this };
             sceneDisplay = display;
             display.Closed += delegate {
+                if (Down(27)) previousKeys |= 1;
                 sceneDisplay = null;
                 if (!closed && Web.CoreWebView2 != null) Web.CoreWebView2.PostWebMessageAsString("sceneDisplayClosed");
             };
             display.Show();
-            if (second != null) display.EnterFullscreen(second);
+            display.EnterFullscreen(second ?? mainMonitor);
+            if (second == null) display.Activate();
             Web.CoreWebView2.PostWebMessageAsString("sceneDisplayOpen");
         }
 
@@ -413,35 +476,30 @@ namespace Prism
         }
         private void SetPlaybackView(bool value)
         {
-            if (playing && Full==value) return;
             if (!playing) {
+                if (studio) {
+                    DesktopLight.StudioActive=false;
+                    audio.CaptureWaveform=true;
+                }
                 playing=true; previousKeys=0;
                 audio.TargetProcess=(int)Web.CoreWebView2.BrowserProcessId;
                 timer.Interval=PlaybackInterval;
                 timer.Start();
-                if (!value) return;
             }
             SetFull(value);
         }
-        private bool studio;
         private void SetStudio(bool enabled)
         {
-            if (playing || studio==enabled) return;
-            if (Full) SetFull(false);
+            if (studio==enabled) return;
             studio=enabled;
+            audio.CaptureWaveform=enabled;
+            if (playing) return;
             DesktopLight.StudioActive=enabled;
-            if (enabled) {
-                heartbeat.SetPlaying(false);
-                timer.Interval=TimeSpan.FromMilliseconds(25);
-                timer.Start();
-            } else {
-                timer.Stop();
-                UpdateHeartbeat(Stopwatch.GetTimestamp(), true);
-            }
+            audio.TargetProcess=enabled ? Process.GetCurrentProcess().Id : 0;
         }
         private void SetFull(bool value)
         {
-            if (value==Full) return;
+            if (Full==value) return;
             if (value) RememberWindow();
             Full=value;
             if (value) {
@@ -463,10 +521,13 @@ namespace Prism
         }
         private void EndPlayback() {
             if (!playing) return;
-            if (Full) SetPlaybackView(false);
             if (sceneDisplay != null) sceneDisplay.Close();
             DesktopLight.PlayerOwns=false;
-            playing=false; Full=false; timer.Stop(); audio.TargetProcess=0; Level=0;
+            playing=false;
+            DesktopLight.StudioActive=studio;
+            using (var process=Process.GetCurrentProcess())
+                audio.TargetProcess=studio ? process.Id : 0;
+            Level=0;
             lastPlayerAudio=0;
             UpdateHeartbeat(Stopwatch.GetTimestamp(), true);
         }
@@ -481,13 +542,13 @@ namespace Prism
             // Leave a little space after the last audible packet so rests and
             // brief buffering gaps do not restart the heartbeat mid-song.
             bool quiet = !playing || (now-lastPlayerAudio)/(double)Stopwatch.Frequency >= 1.2;
-            if (studio) return;
             heartbeat.SetPlaying(heartbeatEnabled && quiet);
             if (!playing)
             {
-                if (heartbeat.IsPlaying)
+                if (studio || heartbeat.IsPlaying)
                 {
-                    if (timer.Interval != IdleLightInterval) timer.Interval = IdleLightInterval;
+                    var interval = studio ? TimeSpan.FromMilliseconds(25) : IdleLightInterval;
+                    if (timer.Interval != interval) timer.Interval = interval;
                     if (!timer.IsEnabled) timer.Start();
                 }
                 else timer.Stop();
@@ -504,8 +565,9 @@ namespace Prism
             heartbeatLightActive = running;
             lastHeartbeatLightSync = now;
             string phase = running ? heartbeat.PhaseSeconds.ToString("0.0000", CultureInfo.InvariantCulture) : "null";
-            string period = IdleHeartbeat.PeriodSeconds.ToString(CultureInfo.InvariantCulture);
-            browser.PostWebMessageAsJson("{\"idleHeartbeatPhase\":" + phase + ",\"period\":" + period + "}");
+            string period = heartbeat.PeriodSeconds.ToString("0.0000", CultureInfo.InvariantCulture);
+            browser.PostWebMessageAsJson("{\"idleHeartbeatPhase\":" + phase + ",\"period\":" + period +
+                ",\"hits\":" + heartbeat.LightHits + "}");
         }
         private static bool Down(int key){ return (GetAsyncKeyState(key)&0x8000)!=0; }
         private void ForwardMediaKey(object sender, System.Windows.Input.KeyEventArgs args)
@@ -549,36 +611,65 @@ namespace Prism
             lastMediaKey = now;
             Web.CoreWebView2.PostWebMessageAsString(command);
         }
+        private long lastStudioFrame;
+        private void SendStudioAudio(CoreWebView2 browser, AudioActivity activity, bool connected, long now)
+        {
+            if (!IsVisible || WindowState==WindowState.Minimized || lastStudioFrame==activity.Time) return;
+            if (now-lastStudioFrame<Stopwatch.Frequency/50) return;
+            lastStudioFrame=activity.Time;
+            bool valid=connected && now-activity.Time<Stopwatch.Frequency*.18;
+            string waveform="";
+            if (valid && activity.Waveform!=null && activity.Level>.0001) {
+                var bytes=new byte[activity.Waveform.Length*2];
+                Buffer.BlockCopy(activity.Waveform,0,bytes,0,bytes.Length);
+                waveform=Convert.ToBase64String(bytes);
+            }
+            string json=String.Format(CultureInfo.InvariantCulture,
+                "{{\"studioAudio\":[{0:0.0000},{1:0.0000},{2:0.0000},{3}],\"waveform\":\"{4}\"}}",
+                valid?activity.Level:0,valid?activity.Bass:0,valid?activity.Beat:0,connected?1:0,waveform);
+            browser.PostWebMessageAsJson(json);
+            if (sceneDisplay!=null) sceneDisplay.SendAudio(json);
+        }
         private void Tick()
         {
             var browser=Web.CoreWebView2;
             if (browser == null) return;
             long now = Stopwatch.GetTimestamp();
-            if (studio) {
-                if (WindowState==WindowState.Minimized) return;
-                var activity=DesktopLight.SystemActivity;
-                bool connected=DesktopLight.SystemConnected;
-                bool valid=connected && now-activity.Time<Stopwatch.Frequency*.18;
-                browser.PostWebMessageAsJson(String.Format(CultureInfo.InvariantCulture,
-                    "{{\"studioAudio\":[{0:0.0000},{1:0.0000},{2:0.0000},{3}]}}",
-                    valid?activity.Level:0,valid?activity.Bass:0,valid?activity.Beat:0,connected?1:0));
-                return;
+            if (studio && !playing) {
+                var system = DesktopLight.SystemActivity;
+                bool systemAudible = DesktopLight.SystemConnected &&
+                    now-system.Time < Stopwatch.Frequency*.18 && system.Level >= .0015;
+                // System capture excludes Aurora. Use Aurora's own idle beat when other apps are quiet.
+                if (!systemAudible && heartbeat.IsPlaying && audio.Connected)
+                    SendStudioAudio(browser,audio.Activity,true,now);
+                else
+                    SendStudioAudio(browser,system,DesktopLight.SystemConnected,now);
             }
             if (!playing) { SyncHeartbeatLight(now); return; }
-            int keys=GetForegroundWindow()==handle?((Down(27)?1:0)|(Down(113)?2:0)|(Down(122)?4:0)):0;
+            int keys=0;
+            if (GetForegroundWindow()==handle) {
+                if ((!studioPanel || sceneDisplay!=null) && Down(27)) keys|=1;
+                if (!studioPanel && Down(113)) keys|=2;
+                if (!studioPanel && Down(122)) keys|=4;
+            }
             int pressed=keys & ~previousKeys;
             previousKeys=keys;
-            if((pressed&1)!=0) browser.PostWebMessageAsString("exit");
+            if((pressed&1)!=0 && sceneDisplay!=null) sceneDisplay.Close();
+            else if((pressed&1)!=0) browser.PostWebMessageAsString("exit");
             else if((pressed&2)!=0) browser.PostWebMessageAsString("lighting");
             else if((pressed&4)!=0) browser.PostWebMessageAsString("toggleView");
             var sample=audio.Activity;
+            if (studio) SendStudioAudio(browser,sample,audio.Connected,now);
             double age=(now-sample.Time)/(double)Stopwatch.Frequency;
             bool fresh=audio.Connected && age<.13;
             bool audible = fresh ? sample.Level >= .0015 : browser.IsDocumentPlayingAudio;
             if (audible) MarkPlayerAudio(now);
             else UpdateHeartbeat(now);
-            Level=fresh ? sample.Beat*Math.Exp(-age/.105) : 0;
-            browser.PostWebMessageAsJson(Level.ToString("0.0000",CultureInfo.InvariantCulture));
+            Level=fresh ? Math.Min(1, Math.Max(sample.Beat*Math.Exp(-age/.105),
+                .55*Math.Sqrt(sample.Bass*2.4 + sample.Level*.8))) : 0;
+            double bass = fresh ? Math.Min(1, Math.Sqrt(sample.Bass * 4)) : 0;
+            browser.PostWebMessageAsJson(String.Format(CultureInfo.InvariantCulture,
+                "{{\"audioLevel\":{0:0.0000},\"bass\":{1:0.0000}}}", Level, bass));
         }
         [DllImport("user32")] private static extern bool SetWindowPos(IntPtr handle, IntPtr z,int x,int y,int width,int height,uint flags);
         [DllImport("dwmapi")] private static extern int DwmSetWindowAttribute(IntPtr handle, uint attribute, ref int value, uint size);

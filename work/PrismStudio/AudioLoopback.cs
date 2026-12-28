@@ -11,12 +11,14 @@ namespace Prism
         public readonly double Level;
         public readonly double Bass;
         public readonly double Beat;
+        public readonly short[] Waveform;
         public readonly long Time;
-        public AudioActivity(double level, double bass, double beat = 0)
+        public AudioActivity(double level, double bass, double beat = 0, short[] waveform = null)
         {
             Level = level;
             Bass = bass;
             Beat = beat;
+            Waveform = waveform;
             Time = Stopwatch.GetTimestamp();
         }
     }
@@ -41,6 +43,7 @@ namespace Prism
             }
         }
         public AudioActivity Activity { get { return activity; } }
+        public volatile bool CaptureWaveform;
 
         private readonly bool excludeProcessTree;
         public AudioLoopback(bool excludeProcessTree = false)
@@ -143,7 +146,7 @@ namespace Prism
                         uint available;
                         capture.GetNextPacketSize(out available);
                         if (available == 0) continue;
-                        meter.Reset();
+                        meter.Reset(CaptureWaveform);
                         while (available != 0)
                         {
                             IntPtr samples;
@@ -254,6 +257,9 @@ namespace Prism
             private readonly BeatEnvelope beats = new BeatEnvelope();
             private double signalEnergy, bassEnergy;
             private long count;
+            // A rolling 46 ms window at the loopback format's 44.1 kHz sample rate.
+            private short[] waveform;
+            private int cursor;
 
             public PacketMeter(IntPtr format)
             {
@@ -275,8 +281,13 @@ namespace Prism
                 slow = new double[channelCount];
             }
 
-            public void Reset()
+            public void Reset(bool captureWaveform)
             {
+                if (!captureWaveform) waveform = null;
+                else if (waveform == null) {
+                    waveform = new short[2048];
+                    cursor = 0;
+                }
                 signalEnergy = 0;
                 bassEnergy = 0;
                 count = 0;
@@ -288,14 +299,20 @@ namespace Prism
                 double packetEnergy = 0, packetBass = 0;
                 for (uint i = 0; i < frames; i++)
                 {
+                    double mono = 0;
                     for (int channel = 0; channel < channelCount; channel++)
                     {
                         double sample = silent ? 0 : Read(frame + channel * bytesPerSample);
+                        mono += sample;
                         fast[channel] += (sample - fast[channel]) * fastFactor;
                         slow[channel] += (sample - slow[channel]) * slowFactor;
                         double bass = fast[channel] - slow[channel];
                         packetEnergy += sample * sample;
                         packetBass += bass * bass;
+                    }
+                    if (waveform != null) {
+                        waveform[cursor] = (short)(mono * 32767 / channelCount);
+                        cursor = (cursor + 1) % waveform.Length;
                     }
                     if (!silent) frame += blockSize;
                 }
@@ -321,8 +338,14 @@ namespace Prism
 
             public AudioActivity Measure()
             {
-                return count == 0 ? new AudioActivity(0, 0) :
-                    new AudioActivity(Math.Sqrt(signalEnergy / count), Math.Sqrt(bassEnergy / count), beats.Pulse);
+                if (count == 0) return new AudioActivity(0, 0);
+                short[] snapshot = null;
+                if (waveform != null) {
+                    snapshot = new short[waveform.Length];
+                    Array.Copy(waveform, cursor, snapshot, 0, waveform.Length - cursor);
+                    Array.Copy(waveform, 0, snapshot, waveform.Length - cursor, cursor);
+                }
+                return new AudioActivity(Math.Sqrt(signalEnergy / count), Math.Sqrt(bassEnergy / count), beats.Pulse, snapshot);
             }
         }
 

@@ -1,25 +1,26 @@
 # Aurora
 
-**A Windows music player with synchronized lyrics and audio-reactive lighting.**
+Aurora is a Windows music player built around the relationship between sound, lyrics, and light. It combines YouTube playback and local audio with synchronized lyric scenes, music visualizers, and a glow that can extend to the edges of the Windows desktop.
 
-Aurora brings playback, lyrics, and lighting into one desktop app. You can watch a YouTube video, follow the words in a lyrics scene, or put the lyrics on a separate fullscreen display. The visuals react to the sound as it plays.
+During playback, Aurora uses two signals to keep the experience in sync. The track's position determines which lyric line or word to display. The audio signal drives the motion and intensity of visual effects. A separate fullscreen Lyrics Display can follow the same track while the main window keeps the playback controls.
 
-![Aurora playing a demo track with synced lyrics and a live frequency spectrum](docs/screenshots/synced-lyrics.png)
+## Screenshots
 
-*The Waveform lyrics scene with the live Spectrum effect behind the player.*
+### Synced lyrics and live spectrum
 
-## Music and lyrics
+![Aurora showing the current lyric over a waveform and a live frequency spectrum](docs/screenshots/synced-lyrics.png)
 
-- **Playback.** Search by title or artist, paste a YouTube link, or open a local audio file. The queue holds upcoming tracks, and the seven-band equalizer shapes local audio and idle beats.
-- **Lyric sync.** When timed lyrics are available, Aurora uses the playhead to highlight the current line or word. Seeking updates the highlighted cue. Scenes such as Marquee, Orbit, and Constellation change how the lyrics are presented.
-- **Lyrics Display.** A separate window shows the same timed lyrics and selected visuals, so you can keep the controls in the main player while the lyrics fill another screen.
+*The Waveform scene shows the current and next lyric lines while Spectrum responds to the audio.*
 
-## Effects and desktop lighting
+### Effects Studio
 
-Effects Studio has 26 ambient and audio-reactive presets. **Auto Sync** reads the rhythm, frequency levels, or waveform to animate each effect. While Aurora is idle, the effects can follow Windows audio or the built-in idle beat. The selected effect can stay visible behind the player after the panel closes.
+![Aurora Effects Studio with Black Hole selected and Auto Sync enabled](docs/screenshots/effects-studio.png)
 
-![Aurora Effects Studio showing the Black Hole preset and its Auto Sync controls](docs/screenshots/effects-studio.png)
+*The Black Hole preset runs behind the search screen. The panel shows the available presets and controls for Auto Sync, intensity, bass response, and color.*
 
-*Effects Studio with the Black Hole preset selected and Auto Sync enabled.*
+## How Aurora works
 
-**Desktop edge glow** carries the lighting to the edges of your Windows displays. It follows playback or the idle beat even when Aurora is fullscreen or minimized. **Preview lighting** shows color and brightness changes while no audio is playing.
+1. **Start playback.** Search by song or artist, paste a YouTube link, or open a local audio file. The queue keeps upcoming tracks in order. The equalizer adjusts local audio and idle beats.
+2. **Follow the lyrics.** Aurora looks for timed lyrics for the recording. When it finds a match, it highlights the line or word at the current playback position and updates it after a seek. Scenes such as Marquee, Orbit, and Constellation change how those cues are displayed.
+3. **React to the audio.** Auto Sync uses audio levels, bass, and beats to animate the selected effect. Spectrum shows frequency levels, and Oscilloscope traces the waveform. On the home screen, effects can follow audio from other Windows apps or the built-in idle beat.
+4. **Extend the lighting to the desktop.** Desktop edge glow draws a click-through border around each Windows display, even when Aurora is fullscreen or minimized. The border can pulse with playback or the idle beat. Preview lighting shows color and brightness changes in silence.

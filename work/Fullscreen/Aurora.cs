@@ -20,13 +20,28 @@ using Microsoft.Web.WebView2.Wpf;
 using Forms = System.Windows.Forms;
 
 [assembly: AssemblyTitle("Aurora")]
-[assembly: AssemblyVersion("5.6.0.0")]
+[assembly: AssemblyVersion("5.7.1.0")]
 namespace Prism
 {
     internal static class AuroraApp
     {
         [STAThread]
         public static int Main(string[] args)
+        {
+            try
+            {
+                WebViewDependencies.Initialize();
+                return Run(args);
+            }
+            catch (Exception error)
+            {
+                MessageBox.Show("Aurora could not start. " + error.Message, "Aurora");
+                return 1;
+            }
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static int Run(string[] args)
         {
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
 #if VERIFY
@@ -129,6 +144,13 @@ namespace Prism
         {
             Loaded-=InitializeOnLoad;
             try { await Initialize(); }
+            catch (WebView2RuntimeNotFoundException)
+            {
+                if (closed) return;
+                RestoreFromTray();
+                MessageBox.Show(this,"Aurora needs the Microsoft Edge WebView2 Runtime. Install it from Microsoft and reopen Aurora.","Aurora");
+                ExitPlayer();
+            }
             catch (Exception error)
             {
                 if (closed) return;

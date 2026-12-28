@@ -1,4 +1,4 @@
-Aurora 5.7.0
+Aurora 5.7.1
 
 Enter a song or artist and press Play. Aurora finds a matching recording
 with available lyrics and starts it automatically. The search box also
@@ -60,4 +60,5 @@ audio file. YouTube embeds use the audio controls exposed by their player.
 Set the EQ after opening a local file, then press Play to hear it.
 
 Requires Windows 11 x64 and Microsoft Edge WebView2 Runtime.
-Extract the whole Aurora folder before opening the application.
+Either executable can run on its own. Extract the entire ZIP if you want
+the optional audio matching and local transcription tools.
